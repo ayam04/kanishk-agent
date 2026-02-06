@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run db:push:*)",
+      "Bash(npx dotenv:*)",
+      "Bash(set:*)",
+      "Bash(npx drizzle-kit push:*)",
+      "Bash($env:DATABASE_URL=\"postgresql://neondb_owner:npg_iyHr4xDhzuq1@ep-little-bar-aiske3mf-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require\")",
+      "Bash(DATABASE_URL=\"postgresql://neondb_owner:npg_iyHr4xDhzuq1@ep-little-bar-aiske3mf-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require\" npx drizzle-kit push:*)"
+    ]
+  }
+}
