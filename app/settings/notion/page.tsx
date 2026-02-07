@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/lib/hooks/use-toast";
 import {
   Database,
   Check,
@@ -55,7 +56,11 @@ export default function NotionSettingsPage() {
           notionCompanyDbId: settings.notion_company_db_id || "",
         });
       } catch (error) {
-        console.error("Failed to load settings:", error);
+        toast({
+          title: "Failed to load settings",
+          description: "Could not load Notion configuration.",
+          variant: "destructive",
+        });
       }
     };
 
@@ -106,7 +111,11 @@ export default function NotionSettingsPage() {
         setTimeout(() => setSaved(false), 3000);
       }
     } catch (error) {
-      console.error("Failed to save settings:", error);
+      toast({
+        title: "Save failed",
+        description: "Could not save Notion configuration. Please try again.",
+        variant: "destructive",
+      });
     } finally {
       setSaving(false);
     }
@@ -253,7 +262,7 @@ export default function NotionSettingsPage() {
             <Input
               value={config.notionCrmDbId}
               onChange={(e) => setConfig({ ...config, notionCrmDbId: e.target.value })}
-              placeholder="22cf9681ebaa802fa1c0faa597a9a936"
+              placeholder="your-crm-database-id"
             />
             <p className="text-xs text-gray-500 mt-1">
               For storing contacts/leads
@@ -268,7 +277,7 @@ export default function NotionSettingsPage() {
             <Input
               value={config.notionTasksDbId}
               onChange={(e) => setConfig({ ...config, notionTasksDbId: e.target.value })}
-              placeholder="256f9681ebaa8020b114dadbd4e4399f"
+              placeholder="your-tasks-database-id"
             />
             <p className="text-xs text-gray-500 mt-1">
               For follow-up tasks
@@ -283,7 +292,7 @@ export default function NotionSettingsPage() {
             <Input
               value={config.notionCompanyDbId}
               onChange={(e) => setConfig({ ...config, notionCompanyDbId: e.target.value })}
-              placeholder="256f9681ebaa80a1836ce6d6ab757f2c"
+              placeholder="your-company-database-id"
             />
             <p className="text-xs text-gray-500 mt-1">
               For storing school/company information

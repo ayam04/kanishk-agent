@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { toast } from "@/lib/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import {
   Building2,
@@ -107,7 +108,11 @@ export default function CompanySetupPage() {
         setDifferentiators(data.company.differentiators || []);
       }
     } catch (error) {
-      console.error("Failed to fetch company:", error);
+      toast({
+        title: "Failed to load company settings",
+        description: "Please try refreshing the page.",
+        variant: "destructive",
+      });
     } finally {
       setIsLoading(false);
     }
@@ -415,6 +420,7 @@ export default function CompanySetupPage() {
                   <button
                     onClick={() => removeValueProposition(index)}
                     className="text-gray-400 hover:text-red-500"
+                    aria-label="Remove value proposition"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -479,6 +485,7 @@ export default function CompanySetupPage() {
                   <button
                     onClick={() => removeTargetMarket(index)}
                     className="text-gray-400 hover:text-red-500"
+                    aria-label="Remove target market"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -536,6 +543,7 @@ export default function CompanySetupPage() {
                 <button
                   onClick={() => setPainPoints(painPoints.filter((_, i) => i !== index))}
                   className="text-gray-400 hover:text-red-500"
+                  aria-label="Remove pain point"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -571,6 +579,7 @@ export default function CompanySetupPage() {
                 <button
                   onClick={() => setDifferentiators(differentiators.filter((_, i) => i !== index))}
                   className="text-gray-400 hover:text-red-500"
+                  aria-label="Remove differentiator"
                 >
                   <X className="h-4 w-4" />
                 </button>

@@ -31,7 +31,7 @@ export interface SaarthiSearchRequest {
 }
 
 // Lead search API endpoint
-const SAARTHI_API_URL = process.env.SAARTHI_API_URL || "https://whale-app-uprvn.ondigitalocean.app/leads";
+const LEAD_API_URL = process.env.LEAD_API_URL;
 const SAARTHI_TIMEOUT = 200000; // 200 seconds (API can take up to 3 minutes)
 
 /**
@@ -43,11 +43,15 @@ const SAARTHI_TIMEOUT = 200000; // 200 seconds (API can take up to 3 minutes)
  * });
  */
 export async function searchLeads(request: SaarthiSearchRequest): Promise<SaarthiSearchResponse> {
+  if (!LEAD_API_URL) {
+    throw new Error("LEAD_API_URL environment variable is not set. Configure it in .env.local");
+  }
+
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), SAARTHI_TIMEOUT);
 
   try {
-    const response = await fetch(SAARTHI_API_URL, {
+    const response = await fetch(LEAD_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

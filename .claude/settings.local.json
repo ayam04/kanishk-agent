@@ -6,7 +6,25 @@
       "Bash(set:*)",
       "Bash(npx drizzle-kit push:*)",
       "Bash($env:DATABASE_URL=\"postgresql://neondb_owner:npg_iyHr4xDhzuq1@ep-little-bar-aiske3mf-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require\")",
-      "Bash(DATABASE_URL=\"postgresql://neondb_owner:npg_iyHr4xDhzuq1@ep-little-bar-aiske3mf-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require\" npx drizzle-kit push:*)"
+      "Bash(DATABASE_URL=\"postgresql://neondb_owner:npg_iyHr4xDhzuq1@ep-little-bar-aiske3mf-pooler.c-4.us-east-1.aws.neon.tech/neondb?sslmode=require\" npx drizzle-kit push:*)",
+      "Bash(grep:*)",
+      "Bash(npm run build:*)",
+      "WebSearch",
+      "Bash(npm install:*)",
+      "Bash(npm uninstall:*)",
+      "Bash(npx tsc:*)",
+      "Bash(xargs:*)",
+      "WebFetch(domain:developer.calendly.com)",
+      "WebFetch(domain:calendly.stoplight.io)",
+      "WebFetch(domain:zeeg.me)",
+      "WebFetch(domain:www.postman.com)",
+      "Bash(npx next build)",
+      "Bash(npm run db:generate:*)",
+      "Bash(node -e:*)",
+      "Bash(npx next build:*)",
+      "Bash(del \"C:\\\\Users\\\\ayamu\\\\Downloads\\\\peach-ai-sdr\\\\vercel.json\")",
+      "WebFetch(domain:imapflow.com)",
+      "WebFetch(domain:www.npmjs.com)"
     ]
   }
 }

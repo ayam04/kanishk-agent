@@ -1,6 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, emailSequences, leads } from "@/lib/db";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
+
+/**
+ * DELETE /api/sequences
+ *
+ * Bulk delete email sequences
+ */
+export async function DELETE(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const { ids } = body;
+
+    if (!ids || !Array.isArray(ids) || ids.length === 0) {
+      return NextResponse.json(
+        { error: "No sequence IDs provided" },
+        { status: 400 }
+      );
+    }
+
+    const deleted = await db
+      .delete(emailSequences)
+      .where(inArray(emailSequences.id, ids))
+      .returning({ id: emailSequences.id });
+
+    return NextResponse.json({
+      message: `Deleted ${deleted.length} sequences`,
+      deletedCount: deleted.length,
+    });
+  } catch (error) {
+    console.error("[Sequences] Error deleting:", error);
+    return NextResponse.json(
+      { error: "Failed to delete sequences" },
+      { status: 500 }
+    );
+  }
+}
 
 /**
  * GET /api/sequences

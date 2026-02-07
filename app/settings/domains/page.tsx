@@ -3,6 +3,26 @@
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/lib/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import {
   Plus,
   Trash2,
@@ -42,8 +62,8 @@ export default function DomainsPage() {
     fromName: "",
   });
 
-  // Resend check
-  const [resendConfigured, setResendConfigured] = useState<boolean | null>(null);
+  // SMTP check
+  const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
 
   // Fetch domains
   const fetchDomains = async () => {
@@ -65,20 +85,20 @@ export default function DomainsPage() {
     }
   };
 
-  // Check Resend configuration
-  const checkResend = async () => {
+  // Check SMTP configuration
+  const checkSmtp = async () => {
     try {
-      const response = await fetch("/api/domains/check-resend");
+      const response = await fetch("/api/domains/check-smtp");
       const data = await response.json();
-      setResendConfigured(data.configured);
+      setSmtpConfigured(data.configured);
     } catch {
-      setResendConfigured(false);
+      setSmtpConfigured(false);
     }
   };
 
   useEffect(() => {
     fetchDomains();
-    checkResend();
+    checkSmtp();
   }, []);
 
   // Add domain
@@ -118,8 +138,6 @@ export default function DomainsPage() {
 
   // Delete domain
   const handleDeleteDomain = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this domain?")) return;
-
     try {
       const response = await fetch(`/api/domains?id=${id}`, {
         method: "DELETE",
@@ -181,29 +199,25 @@ export default function DomainsPage() {
         </div>
       </div>
 
-      {/* Resend Warning */}
-      {resendConfigured === false && (
+      {/* SMTP Warning */}
+      {smtpConfigured === false && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6 flex items-start gap-3">
           <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
           <div>
-            <p className="font-medium text-amber-800">Resend API not configured</p>
+            <p className="font-medium text-amber-800">SMTP not configured</p>
             <p className="text-sm text-amber-700 mt-1">
-              To send emails, you need to add your Resend API key to <code className="bg-amber-100 px-1 rounded">.env.local</code>:
+              To send emails, add your SMTP credentials to <code className="bg-amber-100 px-1 rounded">.env.local</code>:
             </p>
-            <pre className="bg-amber-100 rounded p-2 mt-2 text-sm text-amber-900">
-              RESEND_API_KEY=re_your_api_key_here
+            <pre className="bg-amber-100 rounded p-2 mt-2 text-sm text-amber-900 whitespace-pre-line">
+{`SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=your.email@gmail.com
+SMTP_PASS=your-app-password
+SMTP_FROM_NAME=Your Name
+SMTP_FROM_EMAIL=your.email@gmail.com`}
             </pre>
             <p className="text-sm text-amber-700 mt-2">
-              Get your API key at{" "}
-              <a
-                href="https://resend.com"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline"
-              >
-                resend.com
-              </a>{" "}
-              (free for up to 3,000 emails/month)
+              For Gmail: enable 2-Step Verification, then generate an App Password under Google Account &rarr; Security &rarr; App Passwords.
             </p>
           </div>
         </div>
@@ -212,25 +226,24 @@ export default function DomainsPage() {
       {/* Setup Guide */}
       {domains.length === 0 && !loading && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-6 mb-6">
-          <h3 className="font-semibold text-blue-900 mb-2">Quick Setup Guide</h3>
+          <h3 className="font-semibold text-blue-900 mb-2">Quick Setup Guide (Gmail SMTP)</h3>
           <ol className="list-decimal list-inside text-sm text-blue-800 space-y-2">
             <li>
-              <strong>Get a Resend account</strong> - Sign up at{" "}
-              <a href="https://resend.com" target="_blank" rel="noopener noreferrer" className="underline">
-                resend.com
-              </a>{" "}
-              (free tier: 3,000 emails/month)
+              <strong>Enable 2-Step Verification</strong> - Go to your Google Account &rarr; Security &rarr; 2-Step Verification
             </li>
             <li>
-              <strong>Add your domain to Resend</strong> - Verify DNS records for your sending domain
+              <strong>Generate an App Password</strong> - Google Account &rarr; Security &rarr; App Passwords &rarr; create one for &quot;Mail&quot;
             </li>
             <li>
-              <strong>Add your API key</strong> - Put <code className="bg-blue-100 px-1 rounded">RESEND_API_KEY=re_...</code> in your <code className="bg-blue-100 px-1 rounded">.env.local</code>
+              <strong>Add SMTP credentials</strong> - Put <code className="bg-blue-100 px-1 rounded">SMTP_HOST</code>, <code className="bg-blue-100 px-1 rounded">SMTP_USER</code>, <code className="bg-blue-100 px-1 rounded">SMTP_PASS</code> in your <code className="bg-blue-100 px-1 rounded">.env.local</code>
             </li>
             <li>
-              <strong>Add a sending domain below</strong> - Configure the from email and name
+              <strong>Add a sending domain below</strong> - Configure the from email and name for send tracking
             </li>
           </ol>
+          <p className="text-xs text-blue-600 mt-3">
+            Free Gmail: ~500 emails/day | Google Workspace: ~2,000 emails/day
+          </p>
         </div>
       )}
 
@@ -266,7 +279,7 @@ export default function DomainsPage() {
               No sending domains configured
             </h3>
             <p className="text-gray-500 mb-6 max-w-sm mx-auto">
-              Add a domain to start sending cold emails. You&apos;ll need to verify it in Resend first.
+              Add a sending identity to track email volume. Configure SMTP in your .env.local first.
             </p>
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="h-4 w-4 mr-2" />
@@ -322,19 +335,36 @@ export default function DomainsPage() {
                           ? "bg-green-100 text-green-700"
                           : "bg-gray-100 text-gray-600"
                       }`}
+                      aria-label={domain.isActive ? "Pause domain" : "Activate domain"}
                     >
                       {domain.isActive ? "Active" : "Paused"}
                     </button>
 
                     {/* Delete */}
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
-                      onClick={() => handleDeleteDomain(domain.id)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-red-500 hover:text-red-700 hover:bg-red-50"
+                          aria-label="Delete domain"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Delete domain?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This will permanently remove {domain.domain} and its sending history. This action cannot be undone.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => handleDeleteDomain(domain.id)}>Delete</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </div>
                 </div>
 
@@ -386,90 +416,85 @@ export default function DomainsPage() {
       </div>
 
       {/* Add Domain Modal */}
-      {showAddModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-md w-full">
-            <div className="border-b p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-                  <Globe className="h-5 w-5 text-blue-600" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold">Add Sending Domain</h2>
-                  <p className="text-sm text-gray-500">Configure a new email domain</p>
-                </div>
+      <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                <Globe className="h-5 w-5 text-blue-600" />
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setShowAddModal(false)}>
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
-
-            <div className="p-4 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Domain Name *
-                </label>
-                <Input
-                  value={newDomain.domain}
-                  onChange={(e) => setNewDomain({ ...newDomain, domain: e.target.value })}
-                  placeholder="yourdomain.com"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  Must be verified in Resend first
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  From Email *
-                </label>
-                <Input
-                  type="email"
-                  value={newDomain.fromEmail}
-                  onChange={(e) => setNewDomain({ ...newDomain, fromEmail: e.target.value })}
-                  placeholder="sales@yourdomain.com"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  From Name *
-                </label>
-                <Input
-                  value={newDomain.fromName}
-                  onChange={(e) => setNewDomain({ ...newDomain, fromName: e.target.value })}
-                  placeholder="Jane Smith"
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  The name that appears in the recipient&apos;s inbox
-                </p>
+                <DialogTitle>Add Sending Domain</DialogTitle>
+                <DialogDescription>Configure a new email domain</DialogDescription>
               </div>
             </div>
+          </DialogHeader>
 
-            <div className="border-t p-4 flex justify-end gap-3">
-              <Button variant="outline" onClick={() => setShowAddModal(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleAddDomain}
-                disabled={!newDomain.domain || !newDomain.fromEmail || !newDomain.fromName || isAdding}
-              >
-                {isAdding ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Adding...
-                  </>
-                ) : (
-                  <>
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Domain
-                  </>
-                )}
-              </Button>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Domain Name *
+              </label>
+              <Input
+                value={newDomain.domain}
+                onChange={(e) => setNewDomain({ ...newDomain, domain: e.target.value })}
+                placeholder="yourdomain.com"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                e.g. gmail.com or your custom domain
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                From Email *
+              </label>
+              <Input
+                type="email"
+                value={newDomain.fromEmail}
+                onChange={(e) => setNewDomain({ ...newDomain, fromEmail: e.target.value })}
+                placeholder="sales@yourdomain.com"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                From Name *
+              </label>
+              <Input
+                value={newDomain.fromName}
+                onChange={(e) => setNewDomain({ ...newDomain, fromName: e.target.value })}
+                placeholder="Jane Smith"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                The name that appears in the recipient&apos;s inbox
+              </p>
             </div>
           </div>
-        </div>
-      )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAddModal(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleAddDomain}
+              disabled={!newDomain.domain || !newDomain.fromEmail || !newDomain.fromName || isAdding}
+            >
+              {isAdding ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Adding...
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Add Domain
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

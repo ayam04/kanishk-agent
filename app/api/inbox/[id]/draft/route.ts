@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, inboxMessages, leads } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { generateDraftReply, detectMeetingReadiness } from "@/lib/ai/draft-reply";
-import { getSchedulingUrl } from "@/lib/services/calendly-client";
 
 /**
  * POST /api/inbox/[id]/draft
@@ -61,21 +60,45 @@ export async function POST(
       ourLastMessage: lastOutboundMessage?.body,
     });
 
-    // Get Calendly URL if meeting is ready
-    let calendlyUrl: string | undefined;
-    if (meetingReadiness.readiness === "ready" && process.env.CALENDLY_API_KEY) {
-      try {
-        calendlyUrl = await getSchedulingUrl();
-      } catch (error) {
-        console.error("Failed to get Calendly URL:", error);
+    const suggestMeeting = meetingReadiness.readiness === "ready" || meetingReadiness.readiness === "maybe";
+
+    // Compute a suggested meeting time when lead is ready
+    let suggestedMeeting: { date: string; time: string; duration: number; title: string } | undefined;
+    let suggestedTimeLabel = "";
+
+    if (meetingReadiness.readiness === "ready") {
+      // Suggest next business day at 2:00 PM
+      const now = new Date();
+      const suggested = new Date(now);
+      suggested.setDate(suggested.getDate() + 1);
+      // Skip weekends
+      while (suggested.getDay() === 0 || suggested.getDay() === 6) {
+        suggested.setDate(suggested.getDate() + 1);
       }
+      suggested.setHours(14, 0, 0, 0);
+
+      const dateStr = suggested.toISOString().split("T")[0]; // YYYY-MM-DD
+      suggestedTimeLabel = suggested.toLocaleDateString("en-US", {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      }) + " at 2:00 PM";
+
+      suggestedMeeting = {
+        date: dateStr,
+        time: "14:00",
+        duration: 30,
+        title: `Call with ${lead.firstName} ${lead.lastName}`,
+      };
     }
 
-    // Generate draft reply
+    // Generate draft reply (with meeting awareness and suggested time)
     const draft = await generateDraftReply({
       lead,
       incomingMessage: message.body,
       previousMessages,
+      meetingReady: meetingReadiness.readiness === "ready",
+      suggestedTime: suggestedTimeLabel || undefined,
     });
 
     // Save draft to message
@@ -87,7 +110,8 @@ export async function POST(
     return NextResponse.json({
       draft,
       meetingReadiness,
-      calendlyUrl,
+      suggestMeeting,
+      suggestedMeeting,
     });
   } catch (error) {
     console.error("[Inbox] Error generating draft:", error);

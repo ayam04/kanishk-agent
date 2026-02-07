@@ -8,7 +8,8 @@
  */
 
 import { generateText } from "ai";
-import { anthropic } from "@ai-sdk/anthropic";
+import { getModel } from "@/lib/ai/provider";
+import { getActiveCompanyContext } from "@/lib/prompts/get-prompts";
 
 export interface MeetingPrepInput {
   // Prospect info
@@ -53,7 +54,12 @@ export interface MeetingPrep {
   }[];
 }
 
-const MEETING_PREP_PROMPT = `You are preparing a sales rep for a discovery call with a school decision maker about Peach.Study, an AI-powered learning platform.
+async function buildMeetingPrepPrompt(): Promise<string> {
+  const company = await getActiveCompanyContext();
+  const companyName = company?.companyName || "your company";
+  const companyDesc = company?.companyDescription || "your product";
+
+  return `You are preparing a sales rep for a discovery call with a prospect about ${companyName} (${companyDesc}).
 
 Based on the prospect information below, create a meeting prep document.
 
@@ -80,7 +86,7 @@ Create:
 
 1. **PROSPECT SUMMARY** (exactly 2 paragraphs)
    - First paragraph: Who they are, their school, and their likely priorities
-   - Second paragraph: Why they might be interested in Peach.Study based on their context
+   - Second paragraph: Why they might be interested in ${companyName} based on their context
 
 2. **TALKING POINTS** (exactly 5 points)
    - Specific, actionable conversation starters
@@ -108,6 +114,7 @@ Format your response as JSON:
     {"label": "...", "value": "..."}
   ]
 }`;
+}
 
 /**
  * Generate meeting preparation document
@@ -115,8 +122,10 @@ Format your response as JSON:
 export async function generateMeetingPrep(
   input: MeetingPrepInput
 ): Promise<MeetingPrep> {
+  const company = await getActiveCompanyContext();
+
   // Build the prompt with actual values
-  let prompt = MEETING_PREP_PROMPT;
+  let prompt = await buildMeetingPrepPrompt();
 
   // Replace placeholders
   prompt = prompt.replace("{firstName}", input.firstName);
@@ -171,7 +180,7 @@ export async function generateMeetingPrep(
 
   try {
     const { text } = await generateText({
-      model: anthropic("claude-sonnet-4-20250514"),
+      model: getModel(),
       prompt,
     });
 
@@ -199,7 +208,7 @@ export async function generateMeetingPrep(
 
     // Return a basic fallback
     return {
-      prospectSummary: `${input.firstName} ${input.lastName} is a ${input.jobTitle} at ${input.schoolName}. They have shown interest in learning more about Peach.Study.\n\nBased on their role and school profile, they likely have influence over technology adoption decisions and may be evaluating solutions for their institution.`,
+      prospectSummary: `${input.firstName} ${input.lastName} is a ${input.jobTitle} at ${input.schoolName}. They have shown interest in learning more about ${company?.companyName || "your product"}.\n\nBased on their role and school profile, they likely have influence over technology adoption decisions and may be evaluating solutions for their institution.`,
       talkingPoints: [
         `Ask about their current approach to ${input.curriculum?.[0] || "curriculum"} delivery`,
         "Explore their biggest challenges with student engagement",
@@ -216,7 +225,7 @@ export async function generateMeetingPrep(
         {
           objection: "Our teachers aren't comfortable with AI technology",
           response:
-            "That's a common concern. Peach.Study is designed to support teachers, not replace them. We provide full training and ongoing support. Would it help to speak with a teacher who's been using it?",
+            "That's a common concern. Our solution is designed to support your team, not replace them. We provide full training and ongoing support. Would it help to speak with a teacher who's been using it?",
         },
         {
           objection: "We've tried similar tools before and they didn't work",

@@ -1,0 +1,1 @@
+ALTER TABLE "email_sequences" ALTER COLUMN "current_email" SET DEFAULT 0;

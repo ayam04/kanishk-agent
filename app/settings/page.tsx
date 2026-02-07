@@ -12,6 +12,18 @@ import {
   AlertCircle,
   Check,
 } from "lucide-react";
+import { toast } from "@/lib/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 // Default content from the prompt files
 import { SKILL_PROMPT } from "@/lib/prompts/skill";
@@ -122,23 +134,25 @@ export default function SettingsPage() {
         body: JSON.stringify(content),
       });
     } catch (error) {
-      console.error("Failed to save to server:", error);
+      toast({
+        title: "Save failed",
+        description: "Changes saved locally but failed to sync to server.",
+        variant: "destructive",
+      });
     }
 
-    setTimeout(() => {
-      setSaving(false);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    }, 500);
+    setSaving(false);
+    setSaved(true);
+    toast({ title: "Settings saved" });
+    setTimeout(() => setSaved(false), 2000);
   };
 
   // Reset to default
   const handleReset = () => {
-    if (confirm(`Reset "${TABS.find((t) => t.id === activeTab)?.label}" to default?`)) {
-      setContent((prev) => ({ ...prev, [activeTab]: DEFAULTS[activeTab] }));
-      setHasChanges((prev) => ({ ...prev, [activeTab]: false }));
-      localStorage.removeItem(STORAGE_KEYS[activeTab]);
-    }
+    setContent((prev) => ({ ...prev, [activeTab]: DEFAULTS[activeTab] }));
+    setHasChanges((prev) => ({ ...prev, [activeTab]: false }));
+    localStorage.removeItem(STORAGE_KEYS[activeTab]);
+    toast({ title: "Reset to default" });
   };
 
   const currentTab = TABS.find((t) => t.id === activeTab)!;
@@ -218,14 +232,26 @@ export default function SettingsPage() {
               )}
               {saved ? "Saved!" : "Save All Changes"}
             </Button>
-            <Button
-              variant="outline"
-              className="w-full"
-              onClick={handleReset}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Reset to Default
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" className="w-full">
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                  Reset to Default
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Reset to Default?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will reset &ldquo;{currentTab.label}&rdquo; to its default content. Any custom changes will be lost.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleReset}>Reset</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </div>
         </div>
 

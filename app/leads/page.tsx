@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,9 +19,33 @@ import {
   Database,
   UserPlus,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
 } from "lucide-react";
 import { ImportModal } from "@/components/leads/import-modal";
 import { SearchResults, type SearchResult } from "@/components/leads/search-results";
+import { useToast } from "@/lib/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface Lead {
   id: string;
@@ -39,10 +63,16 @@ interface Lead {
 }
 
 export default function LeadsPage() {
+  const { toast } = useToast();
+
   // Data state
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   // Search state
   const [searchQuery, setSearchQuery] = useState("");
@@ -244,8 +274,13 @@ export default function LeadsPage() {
       });
       setShowAddLeadModal(false);
       await fetchLeads();
+      toast({ title: "Lead added successfully" });
     } catch (err) {
-      console.error("Failed to add lead:", err);
+      toast({
+        title: "Failed to add lead",
+        description: err instanceof Error ? err.message : "Please try again",
+        variant: "destructive",
+      });
     } finally {
       setIsAddingLead(false);
     }
@@ -264,11 +299,33 @@ export default function LeadsPage() {
     });
   };
 
+  // Pagination
+  const totalPages = Math.max(1, Math.ceil(leads.length / pageSize));
+  const paginatedLeads = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return leads.slice(start, start + pageSize);
+  }, [leads, currentPage, pageSize]);
+
+  // Reset to page 1 when leads change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [leads.length, statusFilter]);
+
   const toggleSelectAll = () => {
-    if (selectedIds.size === leads.length) {
-      setSelectedIds(new Set());
+    const pageIds = paginatedLeads.map((l) => l.id);
+    const allPageSelected = pageIds.every((id) => selectedIds.has(id));
+    if (allPageSelected) {
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        pageIds.forEach((id) => next.delete(id));
+        return next;
+      });
     } else {
-      setSelectedIds(new Set(leads.map((l) => l.id)));
+      setSelectedIds((prev) => {
+        const next = new Set(prev);
+        pageIds.forEach((id) => next.add(id));
+        return next;
+      });
     }
   };
 
@@ -294,8 +351,13 @@ export default function LeadsPage() {
 
       await fetchLeads();
       setSelectedIds(new Set());
+      toast({ title: `${selectedIds.size} lead(s) approved` });
     } catch (err) {
-      console.error("Approve failed:", err);
+      toast({
+        title: "Failed to approve leads",
+        description: err instanceof Error ? err.message : "Please try again",
+        variant: "destructive",
+      });
     }
   };
 
@@ -328,13 +390,67 @@ export default function LeadsPage() {
       // Clear progress after a few seconds
       setTimeout(() => setGenerationProgress(null), 5000);
     } catch (err) {
-      console.error("Generation failed:", err);
-      setGenerationProgress(
-        `Error: ${err instanceof Error ? err.message : "Failed to generate emails"}`
-      );
-      setTimeout(() => setGenerationProgress(null), 5000);
+      toast({
+        title: "Email generation failed",
+        description: err instanceof Error ? err.message : "Please try again",
+        variant: "destructive",
+      });
+      setGenerationProgress(null);
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  // Delete state
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  // Bulk delete leads
+  const handleDeleteSelected = async () => {
+    if (selectedIds.size === 0) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch("/api/leads", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+
+      if (!response.ok) throw new Error("Failed to delete leads");
+
+      const data = await response.json();
+      await fetchLeads();
+      setSelectedIds(new Set());
+      toast({ title: `${data.deletedCount} lead(s) deleted` });
+    } catch (err) {
+      toast({
+        title: "Failed to delete leads",
+        description: err instanceof Error ? err.message : "Please try again",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Delete a single lead
+  const handleDeleteLead = async (id: string) => {
+    try {
+      const response = await fetch("/api/leads", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [id] }),
+      });
+
+      if (!response.ok) throw new Error("Failed to delete lead");
+
+      await fetchLeads();
+      toast({ title: "Lead deleted" });
+    } catch (err) {
+      toast({
+        title: "Failed to delete lead",
+        variant: "destructive",
+      });
     }
   };
 
@@ -578,6 +694,42 @@ export default function LeadsPage() {
               </>
             )}
           </Button>
+          {selectedIds.size > 0 && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isDeleting}
+                  className="text-red-600 border-red-200 hover:bg-red-50"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4 mr-2" />
+                  )}
+                  Delete Selected ({selectedIds.size})
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {selectedIds.size} lead(s)?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will permanently delete the selected leads and all their associated data (email sequences, messages, meetings). This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-red-600 hover:bg-red-700"
+                    onClick={handleDeleteSelected}
+                  >
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </div>
       </div>
 
@@ -655,6 +807,7 @@ export default function LeadsPage() {
             </div>
           </div>
         ) : (
+          <>
           <table className="w-full">
             <thead className="bg-gray-50 border-b">
               <tr>
@@ -662,7 +815,8 @@ export default function LeadsPage() {
                   <input
                     type="checkbox"
                     className="rounded border-gray-300"
-                    checked={selectedIds.size === leads.length && leads.length > 0}
+                    aria-label="Select all leads on this page"
+                    checked={paginatedLeads.length > 0 && paginatedLeads.every((l) => selectedIds.has(l.id))}
                     onChange={toggleSelectAll}
                   />
                 </th>
@@ -690,12 +844,13 @@ export default function LeadsPage() {
               </tr>
             </thead>
             <tbody className="divide-y">
-              {leads.map((lead) => (
+              {paginatedLeads.map((lead) => (
                 <tr key={lead.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
                     <input
                       type="checkbox"
                       className="rounded border-gray-300"
+                      aria-label={`Select ${lead.firstName} ${lead.lastName}`}
                       checked={selectedIds.has(lead.id)}
                       onChange={() => toggleSelection(lead.id)}
                     />
@@ -712,25 +867,25 @@ export default function LeadsPage() {
                             No email
                           </span>
                         ) : (
-                          <>
+                          <span className="truncate max-w-[200px] inline-block align-bottom" title={lead.email}>
                             {lead.email}
                             {lead.emailVerified && (
                               <Check className="h-3 w-3 text-green-500" />
                             )}
-                          </>
+                          </span>
                         )}
                       </p>
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     <div>
-                      <p className="text-sm text-gray-900">{lead.schoolName}</p>
+                      <p className="text-sm text-gray-900 truncate max-w-[180px]" title={lead.schoolName}>{lead.schoolName}</p>
                       {lead.schoolCountry && (
                         <p className="text-xs text-gray-500">{lead.schoolCountry}</p>
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-sm text-gray-500">
+                  <td className="px-4 py-3 text-sm text-gray-500 truncate max-w-[150px]" title={lead.jobTitle}>
                     {lead.jobTitle}
                   </td>
                   <td className="px-4 py-3">
@@ -770,36 +925,163 @@ export default function LeadsPage() {
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => {
-                          // Approve single lead
-                          fetch("/api/leads", {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              ids: [lead.id],
-                              updates: { status: "approved" },
-                            }),
-                          }).then(() => fetchLeads());
-                        }}
-                      >
-                        <Check className="h-4 w-4 text-green-600" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <X className="h-4 w-4 text-red-600" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8">
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            aria-label="Approve lead"
+                            onClick={async () => {
+                              try {
+                                const res = await fetch("/api/leads", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    ids: [lead.id],
+                                    updates: { status: "approved" },
+                                  }),
+                                });
+                                if (!res.ok) throw new Error("Failed to approve");
+                                await fetchLeads();
+                                toast({ title: "Lead approved" });
+                              } catch {
+                                toast({ title: "Failed to approve lead", variant: "destructive" });
+                              }
+                            }}
+                          >
+                            <Check className="h-4 w-4 text-green-600" />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Approve</TooltipContent>
+                      </Tooltip>
+                      <AlertDialog>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Reject lead">
+                                <X className="h-4 w-4 text-red-600" />
+                              </Button>
+                            </AlertDialogTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent>Reject</TooltipContent>
+                        </Tooltip>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Reject lead?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will mark {lead.firstName} {lead.lastName} as rejected. You can change the status later.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-red-600 hover:bg-red-700"
+                              onClick={async () => {
+                                try {
+                                  await fetch("/api/leads", {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      ids: [lead.id],
+                                      updates: { status: "lost" },
+                                    }),
+                                  });
+                                  await fetchLeads();
+                                  toast({ title: "Lead rejected" });
+                                } catch {
+                                  toast({ title: "Failed to reject lead", variant: "destructive" });
+                                }
+                              }}
+                            >
+                              Reject
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                      <AlertDialog>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Delete lead">
+                                <Trash2 className="h-4 w-4 text-red-600" />
+                              </Button>
+                            </AlertDialogTrigger>
+                          </TooltipTrigger>
+                          <TooltipContent>Delete</TooltipContent>
+                        </Tooltip>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete lead?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              This will permanently delete {lead.firstName} {lead.lastName} and all associated data (sequences, messages, meetings). This cannot be undone.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction
+                              className="bg-red-600 hover:bg-red-700"
+                              onClick={() => handleDeleteLead(lead.id)}
+                            >
+                              Delete
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </div>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+
+          {/* Pagination Controls */}
+          <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
+            <div className="flex items-center gap-2 text-sm text-gray-500">
+              <span>Rows per page:</span>
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  setPageSize(Number(e.target.value));
+                  setCurrentPage(1);
+                }}
+                className="border rounded px-2 py-1 text-sm bg-white"
+              >
+                <option value={25}>25</option>
+                <option value={50}>50</option>
+                <option value={100}>100</option>
+              </select>
+              <span className="ml-2">
+                {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, leads.length)} of {leads.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((p) => p - 1)}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-sm text-gray-600 px-2">
+                Page {currentPage} of {totalPages}
+              </span>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-8 w-8"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((p) => p + 1)}
+                aria-label="Next page"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </>
         )}
       </div>
 
@@ -823,23 +1105,19 @@ export default function LeadsPage() {
       />
 
       {/* Add Lead Manually Modal */}
-      {showAddLeadModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-lg w-full">
-            <div className="border-b p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
-                  <UserPlus className="h-5 w-5 text-purple-600" />
-                </div>
-                <div>
-                  <h2 className="text-lg font-semibold">Add Lead Manually</h2>
-                  <p className="text-sm text-gray-500">Enter the lead&apos;s details</p>
-                </div>
+      <Dialog open={showAddLeadModal} onOpenChange={setShowAddLeadModal}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center">
+                <UserPlus className="h-5 w-5 text-purple-600" />
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setShowAddLeadModal(false)}>
-                <X className="h-5 w-5" />
-              </Button>
+              <div>
+                <DialogTitle>Add Lead Manually</DialogTitle>
+                <DialogDescription>Enter the lead&apos;s details</DialogDescription>
+              </div>
             </div>
+          </DialogHeader>
 
             <div className="p-4 space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -923,7 +1201,7 @@ export default function LeadsPage() {
               </div>
             </div>
 
-            <div className="border-t p-4 flex justify-end gap-3">
+          <DialogFooter>
               <Button variant="outline" onClick={() => setShowAddLeadModal(false)}>
                 Cancel
               </Button>
@@ -943,10 +1221,9 @@ export default function LeadsPage() {
                   </>
                 )}
               </Button>
-            </div>
-          </div>
-        </div>
-      )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

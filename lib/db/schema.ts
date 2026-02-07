@@ -6,6 +6,7 @@ import {
   timestamp,
   jsonb,
   pgEnum,
+  index,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 
@@ -36,6 +37,40 @@ export const messageDirectionEnum = pgEnum("message_direction", [
   "inbound",
   "outbound",
 ]);
+
+export const campaignStatusEnum = pgEnum("campaign_status", [
+  "draft",
+  "active",
+  "paused",
+  "completed",
+  "archived",
+]);
+
+// ============================================
+// CAMPAIGNS TABLE
+// ============================================
+export const campaigns = pgTable("campaigns", {
+  id: text("id")
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+
+  name: text("name").notNull(),
+  description: text("description"),
+  status: campaignStatusEnum("status").default("draft"),
+
+  // Stats
+  totalLeads: integer("total_leads").default(0),
+  emailsSent: integer("emails_sent").default(0),
+  emailsOpened: integer("emails_opened").default(0),
+  replies: integer("replies").default(0),
+  meetings: integer("meetings").default(0),
+
+  // Dates
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
 
 // ============================================
 // LEADS TABLE
@@ -79,6 +114,9 @@ export const leads = pgTable("leads", {
   leadScore: integer("lead_score"),
   scoreReasons: jsonb("score_reasons").$type<string[]>().default([]),
 
+  // Campaign
+  campaignId: text("campaign_id").references(() => campaigns.id, { onDelete: "set null" }),
+
   // Status
   status: leadStatusEnum("status").default("new"),
 
@@ -89,7 +127,12 @@ export const leads = pgTable("leads", {
   // Timestamps
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  emailIdx: index("leads_email_idx").on(table.email),
+  statusIdx: index("leads_status_idx").on(table.status),
+  createdAtIdx: index("leads_created_at_idx").on(table.createdAt),
+  campaignIdIdx: index("leads_campaign_id_idx").on(table.campaignId),
+}));
 
 // ============================================
 // EMAIL SEQUENCES TABLE
@@ -135,14 +178,19 @@ export const emailSequences = pgTable("email_sequences", {
 
   // Status
   status: sequenceStatusEnum("status").default("draft"),
-  currentEmail: integer("current_email").default(1),
+  currentEmail: integer("current_email").default(0),
   nextSendAt: timestamp("next_send_at"),
   stopReason: text("stop_reason"),
 
   // Timestamps
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  leadIdIdx: index("sequences_lead_id_idx").on(table.leadId),
+  statusIdx: index("sequences_status_idx").on(table.status),
+  nextSendAtIdx: index("sequences_next_send_at_idx").on(table.nextSendAt),
+  createdAtIdx: index("sequences_created_at_idx").on(table.createdAt),
+}));
 
 // ============================================
 // INBOX MESSAGES TABLE
@@ -156,7 +204,7 @@ export const inboxMessages = pgTable("inbox_messages", {
     .references(() => leads.id, { onDelete: "cascade" })
     .notNull(),
 
-  sequenceId: text("sequence_id").references(() => emailSequences.id),
+  sequenceId: text("sequence_id").references(() => emailSequences.id, { onDelete: "set null" }),
 
   // Email details
   direction: messageDirectionEnum("direction").notNull(),
@@ -183,7 +231,14 @@ export const inboxMessages = pgTable("inbox_messages", {
   // Timestamps
   receivedAt: timestamp("received_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => ({
+  leadIdIdx: index("inbox_lead_id_idx").on(table.leadId),
+  directionIdx: index("inbox_direction_idx").on(table.direction),
+  isReadIdx: index("inbox_is_read_idx").on(table.isRead),
+  receivedAtIdx: index("inbox_received_at_idx").on(table.receivedAt),
+  messageIdIdx: index("inbox_message_id_idx").on(table.messageId),
+  sequenceIdIdx: index("inbox_sequence_id_idx").on(table.sequenceId),
+}));
 
 // ============================================
 // SENDING DOMAINS TABLE
@@ -208,7 +263,9 @@ export const sendingDomains = pgTable("sending_domains", {
   // Timestamps
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  isActiveIdx: index("domains_is_active_idx").on(table.isActive),
+}));
 
 // ============================================
 // EMAIL HISTORY TABLE (for deduplication)
@@ -341,10 +398,6 @@ export const meetings = pgTable("meetings", {
     quickFacts: { label: string; value: string }[];
   }>(),
 
-  // Calendly tracking
-  calendlyEventUri: text("calendly_event_uri"),
-  calendlyInviteeUri: text("calendly_invitee_uri"),
-
   // Status
   status: text("status").default("scheduled"), // scheduled, completed, canceled, no_show
 
@@ -355,7 +408,11 @@ export const meetings = pgTable("meetings", {
   // Timestamps
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => ({
+  leadIdIdx: index("meetings_lead_id_idx").on(table.leadId),
+  statusIdx: index("meetings_status_idx").on(table.status),
+  scheduledAtIdx: index("meetings_scheduled_at_idx").on(table.scheduledAt),
+}));
 
 // ============================================
 // MEETING PREPS TABLE (legacy, keeping for compatibility)
@@ -378,7 +435,6 @@ export const meetingPreps = pgTable("meeting_preps", {
   >().default([]),
 
   // Meeting details
-  calendlyEventUri: text("calendly_event_uri"),
   meetingScheduledAt: timestamp("meeting_scheduled_at"),
 
   // Timestamps
@@ -474,3 +530,6 @@ export type NewCompanyContext = typeof companyContext.$inferInsert;
 
 export type AppSetting = typeof appSettings.$inferSelect;
 export type NewAppSetting = typeof appSettings.$inferInsert;
+
+export type Campaign = typeof campaigns.$inferSelect;
+export type NewCampaign = typeof campaigns.$inferInsert;

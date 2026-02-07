@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, emailHistory } from "@/lib/db";
+import { sql } from "drizzle-orm";
 import { parseCSVContent, autoDetectMappings } from "@/lib/utils/csv-parser";
 
 /**
@@ -157,9 +158,11 @@ export async function POST(request: NextRequest) {
  */
 export async function GET() {
   try {
-    const result = await db.select().from(emailHistory);
+    const result = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(emailHistory);
     return NextResponse.json({
-      count: result.length,
+      count: result[0]?.count || 0,
     });
   } catch (error) {
     return NextResponse.json(

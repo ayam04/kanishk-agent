@@ -30,26 +30,26 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(meetings.leadId, leadId));
     }
 
-    // Execute query
-    const result = await db
-      .select({
-        meeting: meetings,
-        lead: leads,
-      })
-      .from(meetings)
-      .innerJoin(leads, eq(meetings.leadId, leads.id))
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(meetings.scheduledAt))
-      .limit(limit);
-
-    // Calculate stats
-    const statsResult = await db
-      .select({
-        status: meetings.status,
-        count: sql<number>`count(*)::int`,
-      })
-      .from(meetings)
-      .groupBy(meetings.status);
+    // Execute query and stats in parallel
+    const [result, statsResult] = await Promise.all([
+      db
+        .select({
+          meeting: meetings,
+          lead: leads,
+        })
+        .from(meetings)
+        .innerJoin(leads, eq(meetings.leadId, leads.id))
+        .where(conditions.length > 0 ? and(...conditions) : undefined)
+        .orderBy(desc(meetings.scheduledAt))
+        .limit(limit),
+      db
+        .select({
+          status: meetings.status,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(meetings)
+        .groupBy(meetings.status),
+    ]);
 
     const stats = {
       total: 0,

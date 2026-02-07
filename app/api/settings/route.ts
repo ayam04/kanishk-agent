@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, appSettings } from "@/lib/db";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 /**
  * GET /api/settings
@@ -14,19 +14,8 @@ export async function GET(request: NextRequest) {
 
     let settings;
     if (keys && keys.length > 0) {
-      settings = await db
-        .select()
-        .from(appSettings)
-        .where(
-          // Get settings matching any of the keys
-          eq(appSettings.key, keys[0]) // For single key
-        );
-
-      // If multiple keys, get all and filter
-      if (keys.length > 1) {
-        const allSettings = await db.select().from(appSettings);
-        settings = allSettings.filter(s => keys.includes(s.key));
-      }
+      settings = await db.select().from(appSettings)
+        .where(inArray(appSettings.key, keys));
     } else {
       settings = await db.select().from(appSettings);
     }
@@ -67,24 +56,12 @@ export async function POST(request: NextRequest) {
     const results: string[] = [];
 
     for (const [key, value] of Object.entries(settings)) {
-      // Check if setting exists
-      const existing = await db
-        .select()
-        .from(appSettings)
-        .where(eq(appSettings.key, key))
-        .limit(1);
-
-      if (existing.length > 0) {
-        // Update
-        await db
-          .update(appSettings)
-          .set({ value, updatedAt: new Date() })
-          .where(eq(appSettings.key, key));
-      } else {
-        // Insert
-        await db.insert(appSettings).values({ key, value });
-      }
-
+      await db.insert(appSettings)
+        .values({ key, value })
+        .onConflictDoUpdate({
+          target: appSettings.key,
+          set: { value, updatedAt: new Date() },
+        });
       results.push(key);
     }
 

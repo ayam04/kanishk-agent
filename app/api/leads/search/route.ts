@@ -118,8 +118,8 @@ export async function POST(request: NextRequest) {
     if (message.includes("404")) {
       return NextResponse.json(
         {
-          error: "AI Search is not configured. Please set SAARTHI_API_URL in your environment variables or use CSV import instead.",
-          hint: "Add SAARTHI_API_URL=your-api-url to .env.local"
+          error: "AI Search is not configured. Please set LEAD_API_URL in your environment variables or use CSV import instead.",
+          hint: "Add LEAD_API_URL=your-api-url to .env.local"
         },
         { status: 503 }
       );

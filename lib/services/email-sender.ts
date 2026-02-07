@@ -1,27 +1,49 @@
 /**
  * Email Sender Service
  *
- * Sends emails via Resend with:
+ * Sends emails via SMTP (Gmail or any SMTP provider) with:
  * - Domain rotation
  * - Warmup limit enforcement
  * - Signature-based domain matching
  */
 
-import { Resend } from "resend";
+import nodemailer from "nodemailer";
+import type { Transporter } from "nodemailer";
 import { db, sendingDomains, emailSequences, leads, inboxMessages } from "@/lib/db";
 import { eq, and, sql } from "drizzle-orm";
 
-// Lazy initialization of Resend client
-let resendClient: Resend | null = null;
+// Lazy initialization of SMTP transporter
+let smtpTransporter: Transporter | null = null;
 
-function getResend(): Resend {
-  if (!resendClient) {
-    if (!process.env.RESEND_API_KEY) {
-      throw new Error("RESEND_API_KEY is not configured. Please add it to your .env.local file.");
+function getTransporter(): Transporter {
+  if (!smtpTransporter) {
+    const host = process.env.SMTP_HOST;
+    const port = process.env.SMTP_PORT;
+    const user = process.env.SMTP_USER;
+    const pass = process.env.SMTP_PASS;
+
+    if (!host || !user || !pass) {
+      throw new Error(
+        "SMTP is not configured. Please add SMTP_HOST, SMTP_USER, and SMTP_PASS to your .env.local file."
+      );
     }
-    resendClient = new Resend(process.env.RESEND_API_KEY);
+
+    smtpTransporter = nodemailer.createTransport({
+      host,
+      port: parseInt(port || "587", 10),
+      secure: port === "465",
+      auth: { user, pass },
+    });
   }
-  return resendClient;
+  return smtpTransporter;
+}
+
+/** Get the SMTP sender identity from env vars */
+function getSmtpSender(): { fromName: string; fromEmail: string } {
+  return {
+    fromName: process.env.SMTP_FROM_NAME || process.env.SMTP_USER || "",
+    fromEmail: process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || "",
+  };
 }
 
 // Cadence configuration (days between emails)
@@ -52,7 +74,7 @@ export interface SendEmailOptions {
   sequenceId: string;
   emailNumber: number;
   preferredDomain?: string;
-  signatureName?: string; // Name to match with domain signature
+  signatureName?: string;
 }
 
 export interface SendEmailResult {
@@ -202,7 +224,7 @@ function extractSignatureName(body: string): string | undefined {
 }
 
 /**
- * Send a single email
+ * Send a single email via SMTP
  */
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
   const {
@@ -222,57 +244,48 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
     // Auto-detect signature name if not provided
     const detectedSignature = signatureName || extractSignatureName(body);
 
-    // Select domain
+    // Select domain for warmup/capacity tracking only
     const domainResult = await selectDomain(detectedSignature, preferredDomain);
 
-    if (!domainResult) {
-      return {
-        success: false,
-        error: "No sending domains available or all at capacity",
-      };
-    }
+    // Always use SMTP env vars for sender identity
+    const sender = getSmtpSender();
 
-    const { domain } = domainResult;
+    const fromAddress = `${sender.fromName} <${sender.fromEmail}>`;
+    const htmlContent = htmlBody || body.replace(/\n/g, "<br>");
 
-    // Send via Resend
-    const { data, error } = await getResend().emails.send({
-      from: `${domain.fromName} <${domain.fromEmail}>`,
-      to: [to],
+    // Send via SMTP
+    const transporter = getTransporter();
+    const info = await transporter.sendMail({
+      from: fromAddress,
+      to,
       subject,
       text: body,
-      html: htmlBody || body.replace(/\n/g, "<br>"),
-      replyTo: replyTo || domain.fromEmail,
+      html: htmlContent,
+      replyTo: replyTo || sender.fromEmail,
     });
 
-    if (error) {
-      console.error("[Email Send] Resend error:", error);
-      return {
-        success: false,
-        error: error.message,
-        domain: domain.domain,
-      };
+    // Update domain sent count if we have a domain record
+    if (domainResult) {
+      await db
+        .update(sendingDomains)
+        .set({
+          sentToday: (domainResult.domain.sentToday || 0) + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(sendingDomains.id, domainResult.domain.id));
     }
-
-    // Update domain sent count
-    await db
-      .update(sendingDomains)
-      .set({
-        sentToday: (domain.sentToday || 0) + 1,
-        updatedAt: new Date(),
-      })
-      .where(eq(sendingDomains.id, domain.id));
 
     // Record outbound message in inbox
     await db.insert(inboxMessages).values({
       leadId,
       sequenceId,
       direction: "outbound",
-      fromEmail: domain.fromEmail,
+      fromEmail: sender.fromEmail,
       toEmail: to,
       subject,
       body,
-      htmlBody: htmlBody || body.replace(/\n/g, "<br>"),
-      messageId: data?.id,
+      htmlBody: htmlContent,
+      messageId: info.messageId,
     });
 
     // Update sequence with sent timestamp
@@ -287,21 +300,86 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
       .where(eq(emailSequences.id, sequenceId));
 
     console.log(
-      `[Email Send] Sent email ${emailNumber} to ${to} via ${domain.domain}`
+      `[Email Send] Sent email ${emailNumber} to ${to} via SMTP (${sender.fromEmail})`
     );
 
     return {
       success: true,
-      messageId: data?.id,
-      domain: domain.domain,
+      messageId: info.messageId,
+      domain: domainResult?.domain.domain || sender.fromEmail,
     };
   } catch (error) {
-    console.error("[Email Send] Error:", error);
+    console.error("[Email Send] SMTP error:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
     };
   }
+}
+
+/**
+ * Send a reply email via SMTP (used by inbox reply route)
+ *
+ * Supports optional ICS calendar invite attachment for meeting scheduling.
+ */
+export async function sendReply(options: {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  inReplyTo?: string;
+  references?: string;
+  icsAttachment?: {
+    filename: string;
+    content: string;
+    contentType: string;
+  };
+  icsAlternative?: {
+    contentType: string;
+    content: string;
+  };
+}): Promise<{ messageId?: string; error?: string }> {
+  const transporter = getTransporter();
+
+  const headers: Record<string, string> = {};
+  if (options.inReplyTo) {
+    headers["In-Reply-To"] = options.inReplyTo;
+    headers["References"] = options.references || options.inReplyTo;
+  }
+
+  // Build mail options
+  const mailOptions: Record<string, unknown> = {
+    from: options.from,
+    to: options.to,
+    subject: options.subject,
+    text: options.text,
+    headers: Object.keys(headers).length > 0 ? headers : undefined,
+  };
+
+  // Add ICS attachment if provided
+  if (options.icsAttachment) {
+    mailOptions.attachments = [
+      {
+        filename: options.icsAttachment.filename,
+        content: options.icsAttachment.content,
+        contentType: options.icsAttachment.contentType,
+      },
+    ];
+  }
+
+  // Add ICS as alternative content type for inline calendar rendering
+  if (options.icsAlternative) {
+    mailOptions.alternatives = [
+      {
+        contentType: options.icsAlternative.contentType,
+        content: options.icsAlternative.content,
+      },
+    ];
+  }
+
+  const info = await transporter.sendMail(mailOptions);
+
+  return { messageId: info.messageId };
 }
 
 /**

@@ -17,8 +17,23 @@ import {
   Square,
   Send,
   Plus,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
+import { useToast } from "@/lib/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 interface Sequence {
   id: string;
@@ -60,6 +75,7 @@ const statusColors: Record<string, string> = {
 };
 
 export default function SequencesPage() {
+  const { toast } = useToast();
   const [sequences, setSequences] = useState<Sequence[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedSequence, setSelectedSequence] = useState<Sequence | null>(null);
@@ -74,6 +90,9 @@ export default function SequencesPage() {
   const [sendingStatus, setSendingStatus] = useState<string | null>(null);
   const [sendingError, setSendingError] = useState<string | null>(null);
 
+  // Delete state
+  const [isDeleting, setIsDeleting] = useState(false);
+
   useEffect(() => {
     fetchSequences();
   }, []);
@@ -84,7 +103,7 @@ export default function SequencesPage() {
       const data = await response.json();
       setSequences(data.sequences || []);
     } catch (error) {
-      console.error("Failed to fetch sequences:", error);
+      toast({ title: "Failed to load sequences", variant: "destructive" });
     } finally {
       setIsLoading(false);
     }
@@ -101,9 +120,10 @@ export default function SequencesPage() {
         setSequences(sequences.map(s =>
           s.id === sequenceId ? { ...s, status: "approved" } : s
         ));
+        toast({ title: "Sequence approved" });
       }
     } catch (error) {
-      console.error("Failed to approve sequence:", error);
+      toast({ title: "Failed to approve sequence", variant: "destructive" });
     } finally {
       setIsApproving(null);
     }
@@ -130,7 +150,7 @@ export default function SequencesPage() {
         setSelectedIds(new Set());
       }
     } catch (error) {
-      console.error("Failed to bulk approve:", error);
+      toast({ title: "Failed to bulk approve", variant: "destructive" });
     } finally {
       setIsBulkApproving(false);
     }
@@ -152,7 +172,7 @@ export default function SequencesPage() {
         setSelectedIds(new Set());
       }
     } catch (error) {
-      console.error("Failed to approve all:", error);
+      toast({ title: "Failed to approve all", variant: "destructive" });
     } finally {
       setIsBulkApproving(false);
     }
@@ -204,7 +224,7 @@ export default function SequencesPage() {
       }, 5000);
 
     } catch (error) {
-      console.error("Failed to send:", error);
+      toast({ title: "Failed to send emails", description: error instanceof Error ? error.message : "Please try again", variant: "destructive" });
       setSendingError(error instanceof Error ? error.message : "Failed to send emails");
       setSendingStatus(null);
     } finally {
@@ -246,7 +266,7 @@ export default function SequencesPage() {
       }, 3000);
 
     } catch (error) {
-      console.error("Failed to send:", error);
+      toast({ title: "Failed to send email", description: error instanceof Error ? error.message : "Please try again", variant: "destructive" });
       setSendingError(error instanceof Error ? error.message : "Failed to send email");
       setSendingStatus(null);
     } finally {
@@ -286,6 +306,56 @@ export default function SequencesPage() {
         const next = new Set(prev);
         pendingIds.forEach(id => next.add(id));
         return next;
+      });
+    }
+  };
+
+  // Bulk delete sequences
+  const handleDeleteSelected = async () => {
+    if (selectedIds.size === 0) return;
+
+    setIsDeleting(true);
+    try {
+      const response = await fetch("/api/sequences", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: Array.from(selectedIds) }),
+      });
+
+      if (!response.ok) throw new Error("Failed to delete sequences");
+
+      const data = await response.json();
+      await fetchSequences();
+      setSelectedIds(new Set());
+      toast({ title: `${data.deletedCount} sequence(s) deleted` });
+    } catch (err) {
+      toast({
+        title: "Failed to delete sequences",
+        description: err instanceof Error ? err.message : "Please try again",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  // Delete a single sequence
+  const handleDeleteSequence = async (id: string) => {
+    try {
+      const response = await fetch("/api/sequences", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: [id] }),
+      });
+
+      if (!response.ok) throw new Error("Failed to delete sequence");
+
+      await fetchSequences();
+      toast({ title: "Sequence deleted" });
+    } catch (err) {
+      toast({
+        title: "Failed to delete sequence",
+        variant: "destructive",
       });
     }
   };
@@ -358,6 +428,41 @@ export default function SequencesPage() {
             )}
             Start Approved ({stats.approved})
           </Button>
+          {selectedIds.size > 0 && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="outline"
+                  disabled={isDeleting}
+                  className="text-red-600 border-red-200 hover:bg-red-50"
+                >
+                  {isDeleting ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-4 w-4 mr-2" />
+                  )}
+                  Delete Selected ({selectedIds.size})
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Delete {selectedIds.size} sequence(s)?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This will permanently delete the selected email sequences and their associated messages. This action cannot be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-red-600 hover:bg-red-700"
+                    onClick={handleDeleteSelected}
+                  >
+                    Delete
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
           <Link href="/sequences/builder">
             <Button variant="outline">
               <Plus className="h-4 w-4 mr-2" />
@@ -457,19 +562,17 @@ export default function SequencesPage() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      {/* Checkbox for pending sequences */}
-                      {isPending && (
-                        <button
-                          onClick={() => toggleSelection(sequence.id)}
-                          className="text-gray-400 hover:text-gray-600"
-                        >
-                          {selectedIds.has(sequence.id) ? (
-                            <CheckSquare className="h-5 w-5 text-blue-600" />
-                          ) : (
-                            <Square className="h-5 w-5" />
-                          )}
-                        </button>
-                      )}
+                      {/* Checkbox for selection */}
+                      <button
+                        onClick={() => toggleSelection(sequence.id)}
+                        className="text-gray-400 hover:text-gray-600"
+                      >
+                        {selectedIds.has(sequence.id) ? (
+                          <CheckSquare className="h-5 w-5 text-blue-600" />
+                        ) : (
+                          <Square className="h-5 w-5" />
+                        )}
+                      </button>
 
                       <div className="w-10 h-10 bg-peach-100 rounded-full flex items-center justify-center">
                         <span className="text-peach-600 font-medium text-sm">
@@ -481,7 +584,7 @@ export default function SequencesPage() {
                         <p className="font-medium text-gray-900">
                           {sequence.lead?.firstName || "Unknown"} {sequence.lead?.lastName || "Lead"}
                         </p>
-                        <p className="text-sm text-gray-500">
+                        <p className="text-sm text-gray-500" title={`${sequence.lead?.schoolName || "Unknown School"} • ${sequence.lead?.jobTitle || "Unknown Role"}`}>
                           {sequence.lead?.schoolName || "Unknown School"} • {sequence.lead?.jobTitle || "Unknown Role"}
                         </p>
                       </div>
@@ -518,50 +621,102 @@ export default function SequencesPage() {
 
                       {/* Actions */}
                       <div className="flex items-center gap-1">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => setSelectedSequence(sequence)}
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setSelectedSequence(sequence)}
+                              aria-label="Preview sequence"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Preview sequence</TooltipContent>
+                        </Tooltip>
                         {isPending && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => handleApprove(sequence.id)}
-                            disabled={isApproving === sequence.id}
-                          >
-                            {isApproving === sequence.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin" />
-                            ) : (
-                              <Check className="h-4 w-4 text-green-600" />
-                            )}
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => handleApprove(sequence.id)}
+                                disabled={isApproving === sequence.id}
+                                aria-label="Approve sequence"
+                              >
+                                {isApproving === sequence.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <Check className="h-4 w-4 text-green-600" />
+                                )}
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Approve</TooltipContent>
+                          </Tooltip>
                         )}
                         {sequence.status === "active" ? (
-                          <Button variant="ghost" size="icon" className="h-8 w-8">
-                            <Pause className="h-4 w-4 text-orange-600" />
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Pause sequence">
+                                <Pause className="h-4 w-4 text-orange-600" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Pause</TooltipContent>
+                          </Tooltip>
                         ) : sequence.status === "approved" ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => handleStartSingle(sequence.id)}
-                            disabled={isSending}
-                          >
-                            <Play className="h-4 w-4 text-green-600" />
-                          </Button>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                onClick={() => handleStartSingle(sequence.id)}
+                                disabled={isSending}
+                                aria-label="Start sending"
+                              >
+                                <Play className="h-4 w-4 text-green-600" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Start sending</TooltipContent>
+                          </Tooltip>
                         ) : null}
+                        <AlertDialog>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Delete sequence">
+                                  <Trash2 className="h-4 w-4 text-red-600" />
+                                </Button>
+                              </AlertDialogTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent>Delete</TooltipContent>
+                          </Tooltip>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>Delete sequence?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                This will permanently delete the email sequence for {sequence.lead?.firstName} {sequence.lead?.lastName}. This cannot be undone.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancel</AlertDialogCancel>
+                              <AlertDialogAction
+                                className="bg-red-600 hover:bg-red-700"
+                                onClick={() => handleDeleteSequence(sequence.id)}
+                              >
+                                Delete
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       </div>
                     </div>
                   </div>
 
                   {/* Email preview */}
-                  <div className={`mt-3 ${isPending ? "pl-20" : "pl-14"}`}>
+                  <div className="mt-3 pl-20">
                     <p className="text-sm text-gray-600">
                       <span className="font-medium">Subject:</span>{" "}
                       {sequence.email1Subject || "No subject"}
@@ -580,72 +735,65 @@ export default function SequencesPage() {
       </div>
 
       {/* Email Preview Modal */}
-      {selectedSequence && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="sticky top-0 bg-white border-b p-4 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-semibold">
-                  Sequence for {selectedSequence.lead?.firstName} {selectedSequence.lead?.lastName}
-                </h2>
-                <p className="text-sm text-gray-500">{selectedSequence.lead?.email}</p>
-              </div>
-              <Button variant="ghost" size="icon" onClick={() => setSelectedSequence(null)}>
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
+      <Dialog open={!!selectedSequence} onOpenChange={(open) => !open && setSelectedSequence(null)}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              Sequence for {selectedSequence?.lead?.firstName} {selectedSequence?.lead?.lastName}
+            </DialogTitle>
+            <p className="text-sm text-gray-500">{selectedSequence?.lead?.email}</p>
+          </DialogHeader>
 
-            <div className="p-4 space-y-6">
-              {[1, 2, 3, 4, 5].map((num) => {
-                const subject = selectedSequence[`email${num}Subject` as keyof Sequence];
-                const body = selectedSequence[`email${num}Body` as keyof Sequence];
+          <div className="space-y-6">
+            {selectedSequence && [1, 2, 3, 4, 5].map((num) => {
+              const subject = selectedSequence[`email${num}Subject` as keyof Sequence];
+              const body = selectedSequence[`email${num}Body` as keyof Sequence];
 
-                return (
-                  <div key={num} className="border rounded-lg p-4">
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="px-2 py-0.5 bg-peach-100 text-peach-700 rounded text-xs font-medium">
-                        Email {num}
-                      </span>
-                      {num === 2 && selectedSequence.primaryAngle && (
-                        <span className="text-xs text-gray-500">{selectedSequence.primaryAngle}</span>
-                      )}
-                      {num === 3 && selectedSequence.secondaryAngle && (
-                        <span className="text-xs text-gray-500">{selectedSequence.secondaryAngle}</span>
-                      )}
-                      {num === 4 && selectedSequence.tertiaryAngle && (
-                        <span className="text-xs text-gray-500">{selectedSequence.tertiaryAngle}</span>
-                      )}
-                    </div>
-                    <p className="font-medium text-gray-900 mb-2">
-                      {(subject as string) || "No subject"}
-                    </p>
-                    <p className="text-sm text-gray-600 whitespace-pre-wrap">
-                      {(body as string) || "No body"}
-                    </p>
+              return (
+                <div key={num} className="border rounded-lg p-4">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="px-2 py-0.5 bg-peach-100 text-peach-700 rounded text-xs font-medium">
+                      Email {num}
+                    </span>
+                    {num === 2 && selectedSequence.primaryAngle && (
+                      <span className="text-xs text-gray-500">{selectedSequence.primaryAngle}</span>
+                    )}
+                    {num === 3 && selectedSequence.secondaryAngle && (
+                      <span className="text-xs text-gray-500">{selectedSequence.secondaryAngle}</span>
+                    )}
+                    {num === 4 && selectedSequence.tertiaryAngle && (
+                      <span className="text-xs text-gray-500">{selectedSequence.tertiaryAngle}</span>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-
-            <div className="sticky bottom-0 bg-white border-t p-4 flex justify-end gap-3">
-              <Button variant="outline" onClick={() => setSelectedSequence(null)}>
-                Close
-              </Button>
-              {(selectedSequence.status === "draft" || selectedSequence.status === "pending_review") && (
-                <Button
-                  onClick={() => {
-                    handleApprove(selectedSequence.id);
-                    setSelectedSequence(null);
-                  }}
-                >
-                  <Check className="h-4 w-4 mr-2" />
-                  Approve Sequence
-                </Button>
-              )}
-            </div>
+                  <p className="font-medium text-gray-900 mb-2">
+                    {(subject as string) || "No subject"}
+                  </p>
+                  <p className="text-sm text-gray-600 whitespace-pre-wrap">
+                    {(body as string) || "No body"}
+                  </p>
+                </div>
+              );
+            })}
           </div>
-        </div>
-      )}
+
+          <div className="flex justify-end gap-3 pt-4 border-t">
+            <Button variant="outline" onClick={() => setSelectedSequence(null)}>
+              Close
+            </Button>
+            {selectedSequence && (selectedSequence.status === "draft" || selectedSequence.status === "pending_review") && (
+              <Button
+                onClick={() => {
+                  handleApprove(selectedSequence.id);
+                  setSelectedSequence(null);
+                }}
+              >
+                <Check className="h-4 w-4 mr-2" />
+                Approve Sequence
+              </Button>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

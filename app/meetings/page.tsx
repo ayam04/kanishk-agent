@@ -2,6 +2,19 @@
 
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/lib/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import {
   Calendar,
   Video,
@@ -35,8 +48,6 @@ interface Meeting {
   eventName: string | null;
   meetingUrl: string | null;
   prepDocument: MeetingPrep | null;
-  calendlyEventUri: string | null;
-  calendlyInviteeUri: string | null;
   status: "scheduled" | "completed" | "canceled" | "no_show";
   notes: string | null;
   outcome: string | null;
@@ -75,6 +86,7 @@ const statusLabels: Record<string, string> = {
 };
 
 export default function MeetingsPage() {
+  const { toast } = useToast();
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [selectedMeeting, setSelectedMeeting] = useState<Meeting | null>(null);
   const [filter, setFilter] = useState<"all" | "scheduled" | "completed" | "canceled" | "no_show">("all");
@@ -108,7 +120,7 @@ export default function MeetingsPage() {
         setStats(data.stats);
       }
     } catch (error) {
-      console.error("Failed to fetch meetings:", error);
+      toast({ title: "Failed to load meetings", variant: "destructive" });
     } finally {
       setLoading(false);
     }
@@ -153,10 +165,11 @@ export default function MeetingsPage() {
         setSelectedMeeting((prev) =>
           prev ? { ...prev, status: status as Meeting["status"], notes, outcome } : null
         );
+        toast({ title: "Meeting status updated" });
         fetchMeetings(); // Refresh stats
       }
     } catch (error) {
-      console.error("Failed to update meeting:", error);
+      toast({ title: "Failed to update meeting", variant: "destructive" });
     } finally {
       setUpdating(false);
     }
@@ -187,9 +200,10 @@ export default function MeetingsPage() {
         setSelectedMeeting((prev) =>
           prev ? { ...prev, notes, outcome } : null
         );
+        toast({ title: "Notes saved" });
       }
     } catch (error) {
-      console.error("Failed to save notes:", error);
+      toast({ title: "Failed to save notes", variant: "destructive" });
     } finally {
       setUpdating(false);
     }
@@ -198,8 +212,6 @@ export default function MeetingsPage() {
   // Cancel meeting
   const cancelMeeting = async () => {
     if (!selectedMeeting) return;
-
-    if (!confirm("Are you sure you want to cancel this meeting?")) return;
 
     setUpdating(true);
     try {
@@ -216,10 +228,11 @@ export default function MeetingsPage() {
         setSelectedMeeting((prev) =>
           prev ? { ...prev, status: "canceled" } : null
         );
+        toast({ title: "Meeting canceled" });
         fetchMeetings();
       }
     } catch (error) {
-      console.error("Failed to cancel meeting:", error);
+      toast({ title: "Failed to cancel meeting", variant: "destructive" });
     } finally {
       setUpdating(false);
     }
@@ -252,9 +265,10 @@ export default function MeetingsPage() {
         setSelectedMeeting((prev) =>
           prev ? { ...prev, prepDocument: data.prep } : null
         );
+        toast({ title: "Meeting prep regenerated" });
       }
     } catch (error) {
-      console.error("Failed to regenerate prep:", error);
+      toast({ title: "Failed to regenerate prep", variant: "destructive" });
     } finally {
       setRegenerating(false);
     }
@@ -287,14 +301,14 @@ export default function MeetingsPage() {
                 {stats.scheduled > 0 ? `${stats.scheduled} upcoming` : "No upcoming meetings"}
               </p>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={fetchMeetings}
-              disabled={loading}
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="ghost" size="icon" onClick={fetchMeetings} disabled={loading} aria-label="Refresh meetings">
+                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
+            </Tooltip>
           </div>
         </div>
 
@@ -351,7 +365,7 @@ export default function MeetingsPage() {
                 No meetings yet
               </h3>
               <p className="text-sm text-gray-500">
-                Meetings booked via Calendly will appear here
+                Scheduled meetings will appear here
               </p>
             </div>
           ) : (
@@ -382,7 +396,7 @@ export default function MeetingsPage() {
                             {statusLabels[meeting.status]}
                           </span>
                         </div>
-                        <p className="text-xs text-gray-500 truncate">
+                        <p className="text-xs text-gray-500 truncate" title={meeting.lead.schoolName}>
                           {meeting.lead.schoolName}
                         </p>
                         <div className="flex items-center gap-2 mt-1">
@@ -392,7 +406,7 @@ export default function MeetingsPage() {
                           </span>
                         </div>
                         {meeting.eventName && (
-                          <p className="text-xs text-gray-400 mt-1 truncate">
+                          <p className="text-xs text-gray-400 mt-1 truncate" title={meeting.eventName}>
                             {meeting.eventName}
                           </p>
                         )}
@@ -697,15 +711,28 @@ export default function MeetingsPage() {
                       <AlertCircle className="h-4 w-4 mr-2" />
                       No Show
                     </Button>
-                    <Button
-                      variant="outline"
-                      onClick={cancelMeeting}
-                      disabled={updating}
-                      className="text-red-600 border-red-200 hover:bg-red-50"
-                    >
-                      <XCircle className="h-4 w-4 mr-2" />
-                      Cancel
-                    </Button>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="outline" disabled={updating} className="text-red-600 border-red-200 hover:bg-red-50">
+                          <XCircle className="h-4 w-4 mr-2" />
+                          Cancel
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Cancel meeting?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This will cancel the meeting with {selectedMeeting.lead.firstName} {selectedMeeting.lead.lastName}. This action cannot be undone.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Keep Meeting</AlertDialogCancel>
+                          <AlertDialogAction onClick={cancelMeeting} className="bg-red-600 hover:bg-red-700">
+                            Cancel Meeting
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
                   </>
                 )}
                 <Button

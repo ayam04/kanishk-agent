@@ -7,10 +7,10 @@ An AI-powered Sales Development Representative system that automates outreach to
 - **Lead Sourcing**: AI-powered search via Saarthi API + CSV import (EXA, BETT lists, etc.)
 - **Email Verification**: Free DNS-based verification (no paid API needed)
 - **AI Email Generation**: Personalized 5-email sequences using Claude
-- **Email Sending**: Resend integration with domain rotation & warmup schedules
+- **Email Sending**: SMTP/Gmail integration with domain rotation & warmup schedules
 - **Unified Inbox**: All replies in one place with AI draft responses
 - **Notion CRM Sync**: Auto-sync leads with smart scoring (Company → CRM → Tasks)
-- **Meeting Booking**: Calendly integration with AI meeting prep docs
+- **Meeting Booking**: ICS calendar invites via SMTP with AI meeting prep docs
 
 ## Quick Start
 
@@ -66,19 +66,19 @@ ANTHROPIC_API_KEY="sk-ant-..."
 # OPTIONAL (for full functionality)
 # ============================================
 
-# Email Sending - Get at https://resend.com (free 3000/month)
-RESEND_API_KEY="re_..."
+# Email Sending (Gmail SMTP) - Enable 2FA, generate App Password
+SMTP_HOST="smtp.gmail.com"
+SMTP_PORT="587"
+SMTP_USER="your.email@gmail.com"
+SMTP_PASS="your-app-password"
+SMTP_FROM_NAME="Your Name"
+SMTP_FROM_EMAIL="your.email@gmail.com"
 
 # Notion CRM - Get at https://www.notion.so/my-integrations
 NOTION_API_KEY="secret_..."
 NOTION_COMPANY_DB_ID="..."
 NOTION_CRM_DB_ID="..."
 NOTION_TASKS_DB_ID="..."
-
-# Calendly - Get at https://calendly.com/integrations
-CALENDLY_API_KEY="..."
-CALENDLY_USER_URI="..."
-CALENDLY_EVENT_TYPE_URI="..."
 
 # App
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
@@ -99,9 +99,9 @@ NEXT_PUBLIC_APP_URL="http://localhost:3000"
 
 | Service | Cost | Get it at | Used for |
 |---------|------|-----------|----------|
-| **Resend** | FREE (3k/mo) | [resend.com](https://resend.com) | Sending emails |
+| **Gmail SMTP** | FREE (500/day) | Gmail App Password | Sending emails |
 | **Notion** | FREE | [notion.so/my-integrations](https://notion.so/my-integrations) | CRM sync |
-| **Calendly** | FREE | [calendly.com/integrations](https://calendly.com/integrations) | Meeting booking |
+| **Meeting Invites** | FREE | Built-in (ICS via SMTP) | Calendar invites |
 
 ---
 
@@ -194,7 +194,7 @@ peach-ai-sdr/
 │   │   ├── inbox/           # Inbox operations
 │   │   ├── domains/         # Sending domains
 │   │   ├── notion/          # CRM sync
-│   │   ├── calendly/        # Meeting booking
+│   │   ├── meetings/        # Meeting management
 │   │   └── webhooks/        # Inbound webhooks
 │   ├── leads/               # Leads page
 │   ├── sequences/           # Sequences page
@@ -216,7 +216,7 @@ peach-ai-sdr/
 │   │   ├── email-sender.ts
 │   │   ├── email-verify.ts
 │   │   ├── notion-client.ts
-│   │   ├── calendly-client.ts
+│   │   ├── calendar-invite.ts
 │   │   └── lead-scorer.ts
 │   └── utils/               # Utilities
 │       └── csv-parser.ts
@@ -230,7 +230,7 @@ peach-ai-sdr/
 - **Framework**: Next.js 15 (App Router + Turbopack)
 - **Database**: PostgreSQL + Drizzle ORM
 - **AI**: Anthropic Claude via Vercel AI SDK
-- **Email**: Resend
+- **Email**: Nodemailer (SMTP)
 - **Styling**: Tailwind CSS
 - **UI**: shadcn/ui + Radix primitives
 
@@ -242,9 +242,9 @@ peach-ai-sdr/
 |---------|------|
 | Neon PostgreSQL | FREE |
 | Vercel Hosting | FREE |
-| Resend (3000 emails) | FREE |
+| Gmail SMTP (500/day) | FREE |
 | Notion | FREE |
-| Calendly Basic | FREE |
+| Meeting Invites (ICS) | FREE |
 | Anthropic Claude | ~$5-20 |
 | **Total** | **~$5-20/month** |
 
@@ -262,9 +262,9 @@ npm install
 Make sure your `DATABASE_URL` includes `?sslmode=require` for Neon.
 
 ### Emails not sending
-1. Check `RESEND_API_KEY` is set
-2. Verify your domain in Resend dashboard
-3. Add a sending domain in Settings → Domains
+1. Check `SMTP_HOST`, `SMTP_USER`, and `SMTP_PASS` are set in `.env.local`
+2. For Gmail: ensure 2-Step Verification is enabled and you're using an App Password
+3. Add a sending domain in Settings → Domains for send tracking
 
 ---
 

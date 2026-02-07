@@ -6,9 +6,9 @@
  */
 
 import { generateText } from "ai";
-import { anthropic } from "@ai-sdk/anthropic";
+import { getModel } from "@/lib/ai/provider";
 import type { Lead } from "@/lib/db/schema";
-import { PEACH_OVERVIEW } from "@/lib/prompts/peach-overview";
+import { getProductOverview, getActiveCompanyContext } from "@/lib/prompts/get-prompts";
 
 interface Message {
   direction: "inbound" | "outbound";
@@ -21,12 +21,21 @@ interface DraftReplyContext {
   lead: Lead;
   incomingMessage: string;
   previousMessages: Message[];
+  /** When true, the AI should suggest specific meeting times */
+  meetingReady?: boolean;
+  /** Pre-computed suggested meeting time label, e.g. "Monday, Feb 10 at 2:00 PM" */
+  suggestedTime?: string;
 }
 
-const DRAFT_REPLY_SYSTEM_PROMPT = `You are an expert SDR for Peach.Study. Generate a thoughtful, personalized reply to a prospect who has responded to your outreach.
+async function buildDraftReplySystemPrompt(): Promise<string> {
+  const company = await getActiveCompanyContext();
+  const overview = await getProductOverview();
+  const companyName = company?.companyName || "your company";
 
-## About Peach
-${PEACH_OVERVIEW}
+  return `You are an expert SDR for ${companyName}. Generate a thoughtful, personalized reply to a prospect who has responded to your outreach.
+
+## About ${companyName}
+${overview}
 
 ## Guidelines for Replies:
 
@@ -44,7 +53,8 @@ ${PEACH_OVERVIEW}
 
 ## If they're interested:
 - Offer a quick call or demo
-- Make scheduling easy (suggest specific times or share Calendly)
+- Suggest 2-3 specific time slots (e.g., "How about Tuesday at 2pm or Wednesday at 10am GMT?")
+- Mention you'll send a calendar invite once they confirm a time
 
 ## If they have objections/concerns:
 - Acknowledge their concern genuinely
@@ -63,6 +73,7 @@ ${PEACH_OVERVIEW}
 - Write walls of text
 - Use phrases like "just following up" or "touching base"
 `;
+}
 
 export async function generateDraftReply(context: DraftReplyContext): Promise<string> {
   const { lead, incomingMessage, previousMessages } = context;
@@ -77,8 +88,8 @@ export async function generateDraftReply(context: DraftReplyContext): Promise<st
     .join("\n\n---\n\n");
 
   const { text } = await generateText({
-    model: anthropic("claude-sonnet-4-20250514"),
-    system: DRAFT_REPLY_SYSTEM_PROMPT,
+    model: getModel(),
+    system: await buildDraftReplySystemPrompt(),
     prompt: `Generate a reply to this prospect's message.
 
 ## Prospect Information
@@ -97,7 +108,11 @@ ${incomingMessage}
 
 ---
 
-Write a thoughtful reply that addresses their message and moves the conversation forward appropriately. Just provide the email body text, no subject line.`,
+Write a thoughtful reply that addresses their message and moves the conversation forward appropriately. Just provide the email body text, no subject line.${
+      context.meetingReady
+        ? `\n\nIMPORTANT: The prospect wants to book a meeting. Suggest ${context.suggestedTime || "a time in the coming days"} for a quick 30-minute call and let them know you're sending a calendar invite along with this email. Keep it confident — don't ask "does this work?", instead say something like "I've attached a calendar invite for ${context.suggestedTime || "our call"} — feel free to suggest another time if that doesn't work."`
+        : ""
+    }`,
   });
 
   return text;

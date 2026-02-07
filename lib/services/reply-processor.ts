@@ -9,7 +9,7 @@
  */
 
 import { db, leads, emailSequences, inboxMessages } from "@/lib/db";
-import { eq, or } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { generateDraftReply } from "@/lib/ai/draft-reply";
 
 export interface IncomingEmail {
@@ -196,18 +196,14 @@ export async function getInboxStats(): Promise<{
   unread: number;
   withDraft: number;
 }> {
-  const messages = await db
+  const result = await db
     .select({
-      isRead: inboxMessages.isRead,
-      aiDraftReply: inboxMessages.aiDraftReply,
-      direction: inboxMessages.direction,
+      total: sql<number>`count(*)::int`,
+      unread: sql<number>`count(*) filter (where not ${inboxMessages.isRead})::int`,
+      withDraft: sql<number>`count(*) filter (where ${inboxMessages.aiDraftReply} is not null)::int`,
     })
     .from(inboxMessages)
     .where(eq(inboxMessages.direction, "inbound"));
 
-  return {
-    total: messages.length,
-    unread: messages.filter((m) => !m.isRead).length,
-    withDraft: messages.filter((m) => m.aiDraftReply).length,
-  };
+  return result[0] || { total: 0, unread: 0, withDraft: 0 };
 }

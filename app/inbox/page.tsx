@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/lib/hooks/use-toast";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Inbox,
   Send,
@@ -14,6 +16,7 @@ import {
   CheckCircle,
   Calendar,
   AlertCircle,
+  Clock,
 } from "lucide-react";
 
 interface InboxMessage {
@@ -25,20 +28,22 @@ interface InboxMessage {
   subject: string;
   body: string;
   aiDraftReply?: string;
+  aiDraftApproved?: boolean;
   isRead: boolean;
   receivedAt: string;
   lead?: {
     firstName: string;
     lastName: string;
+    email?: string;
     schoolName: string;
     jobTitle: string;
   };
   meetingReadiness?: {
-    isReady: boolean;
+    readiness: "ready" | "maybe" | "not_ready";
     confidence: number;
     reason: string;
-    scenario: "they_initiated" | "they_confirmed";
   };
+  suggestMeeting?: boolean;
 }
 
 export default function InboxPage() {
@@ -50,11 +55,53 @@ export default function InboxPage() {
   const [generating, setGenerating] = useState(false);
   const [draftReply, setDraftReply] = useState("");
   const [showReplyEditor, setShowReplyEditor] = useState(false);
+  const { toast } = useToast();
 
-  // Fetch messages
+  // Conversation thread state
+  const [threadMessages, setThreadMessages] = useState<InboxMessage[]>([]);
+  const [loadingThread, setLoadingThread] = useState(false);
+
+  // Meeting scheduling state
+  const [meetingDate, setMeetingDate] = useState("");
+  const [meetingTime, setMeetingTime] = useState("");
+  const [meetingDuration, setMeetingDuration] = useState(30);
+  const [meetingTitle, setMeetingTitle] = useState("");
+  const [showMeetingScheduler, setShowMeetingScheduler] = useState(false);
+  const [autoMeeting, setAutoMeeting] = useState<{ date: string; time: string; duration: number; title: string } | null>(null);
+
+  const [polling, setPolling] = useState(false);
+
+  // Poll Gmail for new replies, then fetch messages from DB
   const fetchMessages = async () => {
     try {
       setLoading(true);
+
+      // First, poll Gmail IMAP for any new replies
+      setPolling(true);
+      try {
+        const pollRes = await fetch("/api/cron/poll-emails");
+        const pollData = await pollRes.json();
+        if (pollData.processed > 0) {
+          toast({
+            title: `${pollData.processed} new ${pollData.processed === 1 ? "reply" : "replies"} found`,
+          });
+        } else if (pollData.skipped > 0 && pollData.processed === 0) {
+          const noLeadCount = pollData.details?.filter((d: { status: string }) => d.status === "skipped_no_lead").length || 0;
+          if (noLeadCount > 0) {
+            toast({
+              title: `${noLeadCount} emails skipped — no matching leads`,
+              description: "Incoming emails are only processed if the sender matches a lead in your database.",
+            });
+          }
+        }
+      } catch {
+        // Polling failure shouldn't block loading existing messages
+        console.error("[Inbox] IMAP poll failed");
+      } finally {
+        setPolling(false);
+      }
+
+      // Then fetch inbox messages from DB
       const params = new URLSearchParams();
       if (filter === "unread") params.set("unread", "true");
       if (filter === "needs_reply") params.set("needsReply", "true");
@@ -66,15 +113,48 @@ export default function InboxPage() {
         setMessages(data.messages);
       }
     } catch (error) {
-      console.error("Failed to fetch messages:", error);
+      toast({
+        title: "Failed to load messages",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Fetch conversation thread for a lead, scoped by subject
+  const fetchThread = async (leadId: string, subject?: string) => {
+    setLoadingThread(true);
+    try {
+      const params = new URLSearchParams({ thread: leadId });
+      if (subject) {
+        params.set("threadSubject", subject);
+      }
+      const response = await fetch(`/api/inbox?${params.toString()}`);
+      const data = await response.json();
+      if (data.messages) {
+        setThreadMessages(data.messages);
+      }
+    } catch (error) {
+      console.error("Failed to load thread:", error);
+    } finally {
+      setLoadingThread(false);
     }
   };
 
   useEffect(() => {
     fetchMessages();
   }, [filter]);
+
+  // Fetch thread when a message is selected
+  useEffect(() => {
+    if (selectedMessage?.leadId) {
+      fetchThread(selectedMessage.leadId, selectedMessage.subject);
+    } else {
+      setThreadMessages([]);
+    }
+  }, [selectedMessage?.id]);
 
   // Mark as read when selected
   useEffect(() => {
@@ -97,7 +177,15 @@ export default function InboxPage() {
       setDraftReply("");
     }
     setShowReplyEditor(false);
-  }, [selectedMessage]);
+
+    // Reset meeting scheduler
+    setShowMeetingScheduler(false);
+    setAutoMeeting(null);
+    setMeetingDate("");
+    setMeetingTime("");
+    setMeetingDuration(30);
+    setMeetingTitle("");
+  }, [selectedMessage?.id]);
 
   // Generate AI reply
   const handleGenerateReply = async () => {
@@ -113,51 +201,103 @@ export default function InboxPage() {
       if (data.draft) {
         setDraftReply(data.draft);
         setShowReplyEditor(true);
-        // Update message with draft
+        // Update message with draft and meeting info
         setMessages((prev) =>
           prev.map((m) =>
             m.id === selectedMessage.id
-              ? { ...m, aiDraftReply: data.draft, meetingReadiness: data.meetingReadiness }
+              ? { ...m, aiDraftReply: data.draft, meetingReadiness: data.meetingReadiness, suggestMeeting: data.suggestMeeting }
               : m
           )
         );
         setSelectedMessage((prev) =>
-          prev ? { ...prev, aiDraftReply: data.draft, meetingReadiness: data.meetingReadiness } : null
+          prev ? { ...prev, aiDraftReply: data.draft, meetingReadiness: data.meetingReadiness, suggestMeeting: data.suggestMeeting } : null
         );
+
+        // Auto-show and pre-fill meeting scheduler if meeting is suggested
+        if (data.suggestMeeting) {
+          setShowMeetingScheduler(true);
+          if (data.suggestedMeeting) {
+            setMeetingDate(data.suggestedMeeting.date);
+            setMeetingTime(data.suggestedMeeting.time);
+            setMeetingDuration(data.suggestedMeeting.duration);
+            setMeetingTitle(data.suggestedMeeting.title);
+            // Store for auto-attach — ICS will be sent with the reply automatically
+            setAutoMeeting(data.suggestedMeeting);
+          } else if (selectedMessage.lead) {
+            setMeetingTitle(`Call with ${selectedMessage.lead.firstName} ${selectedMessage.lead.lastName}`);
+          }
+        }
       }
     } catch (error) {
-      console.error("Failed to generate reply:", error);
+      toast({
+        title: "Failed to generate reply",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive",
+      });
     } finally {
       setGenerating(false);
     }
   };
 
-  // Send reply
+  // Send reply (optionally with meeting invite)
   const handleSendReply = async () => {
     if (!selectedMessage || !draftReply.trim()) return;
 
     setSending(true);
     try {
+      const payload: Record<string, unknown> = { body: draftReply };
+
+      // Include meeting data — use UI scheduler values if filled, fall back to autoMeeting
+      const mDate = meetingDate || autoMeeting?.date;
+      const mTime = meetingTime || autoMeeting?.time;
+      if ((showMeetingScheduler || autoMeeting) && mDate && mTime) {
+        const meetingDateTime = new Date(`${mDate}T${mTime}`);
+        payload.meetingTime = meetingDateTime.toISOString();
+        payload.meetingDuration = meetingDuration || autoMeeting?.duration || 30;
+        payload.meetingTitle = meetingTitle || autoMeeting?.title || `Call with ${selectedMessage.lead?.firstName} ${selectedMessage.lead?.lastName}`;
+      }
+
       const response = await fetch(`/api/inbox/${selectedMessage.id}/reply`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ body: draftReply }),
+        body: JSON.stringify(payload),
       });
 
       if (response.ok) {
-        // Remove from list or mark as replied
-        setMessages((prev) => prev.filter((m) => m.id !== selectedMessage.id));
-        setSelectedMessage(null);
+        const data = await response.json();
+        // Refetch thread to show the sent reply in the conversation
+        if (selectedMessage.leadId) {
+          fetchThread(selectedMessage.leadId, selectedMessage.subject);
+        }
+        // Mark the message as replied in the sidebar list
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === selectedMessage.id ? { ...m, aiDraftApproved: true } : m
+          )
+        );
         setDraftReply("");
         setShowReplyEditor(false);
+        setShowMeetingScheduler(false);
+        setAutoMeeting(null);
+
+        if (data.meetingCreated) {
+          toast({ title: "Reply sent with calendar invite" });
+        } else {
+          toast({ title: "Reply sent successfully" });
+        }
       }
     } catch (error) {
-      console.error("Failed to send reply:", error);
+      toast({
+        title: "Failed to send reply",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive",
+      });
     } finally {
       setSending(false);
     }
   };
 
+  const hasMeetingScheduled = showMeetingScheduler && meetingDate && meetingTime;
   const filteredMessages = messages;
   const unreadCount = messages.filter((m) => !m.isRead).length;
 
@@ -171,17 +311,23 @@ export default function InboxPage() {
             <div>
               <h1 className="text-xl font-bold text-gray-900">Inbox</h1>
               <p className="text-sm text-gray-500 mt-1">
-                {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
+                {polling ? "Checking Gmail for new replies..." : unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
               </p>
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={fetchMessages}
-              disabled={loading}
-            >
-              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={fetchMessages}
+                  disabled={loading}
+                  aria-label="Refresh messages"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Refresh</TooltipContent>
+            </Tooltip>
           </div>
         </div>
 
@@ -251,16 +397,22 @@ export default function InboxPage() {
                           {new Date(message.receivedAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="text-xs text-gray-500 truncate">
+                      <p className="text-xs text-gray-500 truncate" title={message.lead?.schoolName}>
                         {message.lead?.schoolName}
                       </p>
-                      <p className="text-sm text-gray-600 truncate mt-1">
+                      <p className="text-sm text-gray-600 truncate mt-1" title={message.subject}>
                         {message.subject}
                       </p>
-                      <p className="text-xs text-gray-400 truncate">
+                      <p className="text-xs text-gray-400 truncate" title={message.body?.substring(0, 200)}>
                         {message.body?.substring(0, 80)}...
                       </p>
-                      {message.meetingReadiness?.isReady && (
+                      {message.aiDraftApproved && (
+                        <div className="flex items-center gap-1 mt-1">
+                          <CheckCircle className="h-3 w-3 text-green-600" />
+                          <span className="text-xs text-green-600">Replied</span>
+                        </div>
+                      )}
+                      {!message.aiDraftApproved && message.meetingReadiness?.readiness === "ready" && (
                         <div className="flex items-center gap-1 mt-1">
                           <Calendar className="h-3 w-3 text-green-600" />
                           <span className="text-xs text-green-600">Ready to book</span>
@@ -295,29 +447,91 @@ export default function InboxPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Button variant="ghost" size="icon">
-                    <Star className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon">
-                    <Archive className="h-4 w-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon">
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label="Star message">
+                        <Star className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Star</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label="Archive">
+                        <Archive className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Archive</TooltipContent>
+                  </Tooltip>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label="Delete">
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Delete</TooltipContent>
+                  </Tooltip>
                 </div>
               </div>
             </div>
 
-            {/* Message Body */}
+            {/* Conversation Thread */}
             <div className="flex-1 overflow-auto p-6">
-              <div className="bg-white rounded-lg border p-6 max-w-3xl">
-                <div className="prose prose-sm max-w-none">
-                  <p className="whitespace-pre-wrap">{selectedMessage.body}</p>
+              {loadingThread ? (
+                <div className="flex items-center justify-center py-8">
+                  <RefreshCw className="h-5 w-5 text-gray-400 animate-spin" />
                 </div>
-              </div>
+              ) : threadMessages.length > 0 ? (
+                <div className="space-y-4 max-w-3xl">
+                  {threadMessages.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`rounded-lg border p-4 ${
+                        msg.direction === "outbound"
+                          ? "bg-purple-50 border-purple-200 ml-8"
+                          : "bg-white mr-8"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-xs font-medium text-gray-500">
+                          {msg.direction === "outbound" ? (
+                            <span className="text-purple-700">You</span>
+                          ) : (
+                            <span>{msg.lead?.firstName} {msg.lead?.lastName}</span>
+                          )}
+                          {" "}
+                          <span className="text-gray-400">
+                            &lt;{msg.fromEmail}&gt;
+                          </span>
+                        </p>
+                        <span className="text-xs text-gray-400">
+                          {new Date(msg.receivedAt).toLocaleString(undefined, {
+                            month: "short",
+                            day: "numeric",
+                            hour: "numeric",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                      </div>
+                      {msg.subject && msg.direction === "outbound" && (
+                        <p className="text-xs text-gray-500 mb-1">{msg.subject}</p>
+                      )}
+                      <div className="prose prose-sm max-w-none">
+                        <p className="whitespace-pre-wrap text-sm">{msg.body}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg border p-6 max-w-3xl">
+                  <div className="prose prose-sm max-w-none">
+                    <p className="whitespace-pre-wrap">{selectedMessage.body}</p>
+                  </div>
+                </div>
+              )}
 
               {/* Meeting Readiness Alert */}
-              {selectedMessage.meetingReadiness?.isReady && (
+              {selectedMessage.meetingReadiness?.readiness === "ready" && (
                 <div className="mt-4 bg-green-50 rounded-lg border border-green-200 p-4 max-w-3xl">
                   <div className="flex items-center gap-2 mb-2">
                     <Calendar className="h-5 w-5 text-green-600" />
@@ -331,11 +545,100 @@ export default function InboxPage() {
                   <p className="text-sm text-green-800">
                     {selectedMessage.meetingReadiness.reason}
                   </p>
-                  <p className="text-xs text-green-600 mt-1">
-                    Scenario: {selectedMessage.meetingReadiness.scenario === "they_initiated"
-                      ? "They initiated interest in a call"
-                      : "They confirmed your meeting request"}
+                </div>
+              )}
+
+              {selectedMessage.meetingReadiness?.readiness === "maybe" && (
+                <div className="mt-4 bg-yellow-50 rounded-lg border border-yellow-200 p-4 max-w-3xl">
+                  <div className="flex items-center gap-2 mb-2">
+                    <Calendar className="h-5 w-5 text-yellow-600" />
+                    <span className="font-medium text-yellow-900">
+                      Might Be Ready for a Call
+                    </span>
+                  </div>
+                  <p className="text-sm text-yellow-800">
+                    {selectedMessage.meetingReadiness.reason}
                   </p>
+                </div>
+              )}
+
+              {/* Meeting Scheduler */}
+              {showMeetingScheduler && (
+                <div className="mt-4 bg-blue-50 rounded-lg border border-blue-200 p-4 max-w-3xl">
+                  <div className="flex items-center gap-2 mb-3">
+                    <Calendar className="h-5 w-5 text-blue-600" />
+                    <span className="font-medium text-blue-900">Schedule Meeting</span>
+                    <button
+                      onClick={() => {
+                        setShowMeetingScheduler(false);
+                        setAutoMeeting(null);
+                        setMeetingDate("");
+                        setMeetingTime("");
+                      }}
+                      className="ml-auto text-xs text-blue-600 hover:text-blue-800"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">Date</label>
+                      <input
+                        type="date"
+                        value={meetingDate}
+                        onChange={(e) => setMeetingDate(e.target.value)}
+                        min={new Date().toISOString().split("T")[0]}
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">Time</label>
+                      <input
+                        type="time"
+                        value={meetingTime}
+                        onChange={(e) => setMeetingTime(e.target.value)}
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">Duration</label>
+                      <select
+                        value={meetingDuration}
+                        onChange={(e) => setMeetingDuration(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      >
+                        <option value={15}>15 minutes</option>
+                        <option value={30}>30 minutes</option>
+                        <option value={45}>45 minutes</option>
+                        <option value={60}>1 hour</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-blue-800 mb-1">Title</label>
+                      <input
+                        type="text"
+                        value={meetingTitle}
+                        onChange={(e) => setMeetingTitle(e.target.value)}
+                        placeholder={`Call with ${selectedMessage.lead?.firstName || ""}`}
+                        className="w-full px-3 py-2 text-sm border border-blue-200 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      />
+                    </div>
+                  </div>
+                  {meetingDate && meetingTime && (
+                    <div className="mt-3 flex items-center gap-2 text-sm text-blue-700">
+                      <Clock className="h-4 w-4" />
+                      <span>
+                        {new Date(`${meetingDate}T${meetingTime}`).toLocaleString(undefined, {
+                          weekday: "short",
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
+                        {" "}({meetingDuration} min)
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -365,13 +668,16 @@ export default function InboxPage() {
                       size="sm"
                       onClick={handleSendReply}
                       disabled={sending || !draftReply.trim()}
+                      className={hasMeetingScheduled ? "bg-blue-600 hover:bg-blue-700" : ""}
                     >
                       {sending ? (
                         <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                      ) : hasMeetingScheduled ? (
+                        <Calendar className="h-4 w-4 mr-2" />
                       ) : (
                         <Send className="h-4 w-4 mr-2" />
                       )}
-                      Send Reply
+                      {hasMeetingScheduled ? "Send with Calendar Invite" : "Send Reply"}
                     </Button>
                     {!showReplyEditor ? (
                       <Button
@@ -418,6 +724,26 @@ export default function InboxPage() {
                   <Reply className="h-4 w-4 mr-2" />
                   Compose Reply
                 </Button>
+                {!showMeetingScheduler && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => {
+                          setShowMeetingScheduler(true);
+                          if (selectedMessage.lead) {
+                            setMeetingTitle(`Call with ${selectedMessage.lead.firstName} ${selectedMessage.lead.lastName}`);
+                          }
+                        }}
+                        aria-label="Schedule meeting"
+                      >
+                        <Calendar className="h-4 w-4" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>Schedule Meeting</TooltipContent>
+                  </Tooltip>
+                )}
               </div>
             </div>
           </>
