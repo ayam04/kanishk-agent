@@ -57,11 +57,9 @@ export default function InboxPage() {
   const [showReplyEditor, setShowReplyEditor] = useState(false);
   const { toast } = useToast();
 
-  // Conversation thread state
   const [threadMessages, setThreadMessages] = useState<InboxMessage[]>([]);
   const [loadingThread, setLoadingThread] = useState(false);
 
-  // Meeting scheduling state
   const [meetingDate, setMeetingDate] = useState("");
   const [meetingTime, setMeetingTime] = useState("");
   const [meetingDuration, setMeetingDuration] = useState(30);
@@ -71,37 +69,10 @@ export default function InboxPage() {
 
   const [polling, setPolling] = useState(false);
 
-  // Poll Gmail for new replies, then fetch messages from DB
   const fetchMessages = async () => {
     try {
       setLoading(true);
 
-      // First, poll Gmail IMAP for any new replies
-      setPolling(true);
-      try {
-        const pollRes = await fetch("/api/cron/poll-emails");
-        const pollData = await pollRes.json();
-        if (pollData.processed > 0) {
-          toast({
-            title: `${pollData.processed} new ${pollData.processed === 1 ? "reply" : "replies"} found`,
-          });
-        } else if (pollData.skipped > 0 && pollData.processed === 0) {
-          const noLeadCount = pollData.details?.filter((d: { status: string }) => d.status === "skipped_no_lead").length || 0;
-          if (noLeadCount > 0) {
-            toast({
-              title: `${noLeadCount} emails skipped — no matching leads`,
-              description: "Incoming emails are only processed if the sender matches a lead in your database.",
-            });
-          }
-        }
-      } catch {
-        // Polling failure shouldn't block loading existing messages
-        console.error("[Inbox] IMAP poll failed");
-      } finally {
-        setPolling(false);
-      }
-
-      // Then fetch inbox messages from DB
       const params = new URLSearchParams();
       if (filter === "unread") params.set("unread", "true");
       if (filter === "needs_reply") params.set("needsReply", "true");
@@ -123,7 +94,32 @@ export default function InboxPage() {
     }
   };
 
-  // Fetch conversation thread for a lead, scoped by subject
+  const pollForNewEmails = async () => {
+    setPolling(true);
+    try {
+      const pollRes = await fetch("/api/cron/poll-emails");
+      const pollData = await pollRes.json();
+      if (pollData.processed > 0) {
+        toast({
+          title: `${pollData.processed} new ${pollData.processed === 1 ? "reply" : "replies"} found`,
+        });
+        await fetchMessages();
+      } else if (pollData.skipped > 0 && pollData.processed === 0) {
+        const noLeadCount = pollData.details?.filter((d: { status: string }) => d.status === "skipped_no_lead").length || 0;
+        if (noLeadCount > 0) {
+          toast({
+            title: `${noLeadCount} emails skipped — no matching leads`,
+            description: "Incoming emails are only processed if the sender matches a lead in your database.",
+          });
+        }
+      }
+    } catch {
+      console.error("[Inbox] IMAP poll failed");
+    } finally {
+      setPolling(false);
+    }
+  };
+
   const fetchThread = async (leadId: string, subject?: string) => {
     setLoadingThread(true);
     try {
@@ -145,9 +141,9 @@ export default function InboxPage() {
 
   useEffect(() => {
     fetchMessages();
+    pollForNewEmails();
   }, [filter]);
 
-  // Fetch thread when a message is selected
   useEffect(() => {
     if (selectedMessage?.leadId) {
       fetchThread(selectedMessage.leadId, selectedMessage.subject);
@@ -156,7 +152,6 @@ export default function InboxPage() {
     }
   }, [selectedMessage?.id]);
 
-  // Mark as read when selected
   useEffect(() => {
     if (selectedMessage && !selectedMessage.isRead) {
       fetch(`/api/inbox/${selectedMessage.id}/read`, {
@@ -170,7 +165,6 @@ export default function InboxPage() {
       });
     }
 
-    // Set draft reply if AI generated one
     if (selectedMessage?.aiDraftReply) {
       setDraftReply(selectedMessage.aiDraftReply);
     } else {
@@ -178,7 +172,6 @@ export default function InboxPage() {
     }
     setShowReplyEditor(false);
 
-    // Reset meeting scheduler
     setShowMeetingScheduler(false);
     setAutoMeeting(null);
     setMeetingDate("");
@@ -187,7 +180,6 @@ export default function InboxPage() {
     setMeetingTitle("");
   }, [selectedMessage?.id]);
 
-  // Generate AI reply
   const handleGenerateReply = async () => {
     if (!selectedMessage) return;
 
@@ -201,7 +193,6 @@ export default function InboxPage() {
       if (data.draft) {
         setDraftReply(data.draft);
         setShowReplyEditor(true);
-        // Update message with draft and meeting info
         setMessages((prev) =>
           prev.map((m) =>
             m.id === selectedMessage.id
@@ -213,7 +204,6 @@ export default function InboxPage() {
           prev ? { ...prev, aiDraftReply: data.draft, meetingReadiness: data.meetingReadiness, suggestMeeting: data.suggestMeeting } : null
         );
 
-        // Auto-show and pre-fill meeting scheduler if meeting is suggested
         if (data.suggestMeeting) {
           setShowMeetingScheduler(true);
           if (data.suggestedMeeting) {
@@ -221,7 +211,6 @@ export default function InboxPage() {
             setMeetingTime(data.suggestedMeeting.time);
             setMeetingDuration(data.suggestedMeeting.duration);
             setMeetingTitle(data.suggestedMeeting.title);
-            // Store for auto-attach — ICS will be sent with the reply automatically
             setAutoMeeting(data.suggestedMeeting);
           } else if (selectedMessage.lead) {
             setMeetingTitle(`Call with ${selectedMessage.lead.firstName} ${selectedMessage.lead.lastName}`);
@@ -239,7 +228,6 @@ export default function InboxPage() {
     }
   };
 
-  // Send reply (optionally with meeting invite)
   const handleSendReply = async () => {
     if (!selectedMessage || !draftReply.trim()) return;
 
@@ -247,7 +235,6 @@ export default function InboxPage() {
     try {
       const payload: Record<string, unknown> = { body: draftReply };
 
-      // Include meeting data — use UI scheduler values if filled, fall back to autoMeeting
       const mDate = meetingDate || autoMeeting?.date;
       const mTime = meetingTime || autoMeeting?.time;
       if ((showMeetingScheduler || autoMeeting) && mDate && mTime) {
@@ -265,11 +252,9 @@ export default function InboxPage() {
 
       if (response.ok) {
         const data = await response.json();
-        // Refetch thread to show the sent reply in the conversation
         if (selectedMessage.leadId) {
           fetchThread(selectedMessage.leadId, selectedMessage.subject);
         }
-        // Mark the message as replied in the sidebar list
         setMessages((prev) =>
           prev.map((m) =>
             m.id === selectedMessage.id ? { ...m, aiDraftApproved: true } : m
@@ -303,9 +288,7 @@ export default function InboxPage() {
 
   return (
     <div className="flex h-[calc(100vh-2rem)]">
-      {/* Message List */}
       <div className="w-96 border-r bg-white flex flex-col">
-        {/* Header */}
         <div className="p-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -319,7 +302,7 @@ export default function InboxPage() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={fetchMessages}
+                  onClick={() => { fetchMessages(); pollForNewEmails(); }}
                   disabled={loading}
                   aria-label="Refresh messages"
                 >
@@ -331,7 +314,6 @@ export default function InboxPage() {
           </div>
         </div>
 
-        {/* Filters */}
         <div className="p-3 border-b flex gap-2">
           {(["all", "unread", "needs_reply"] as const).map((f) => (
             <button
@@ -348,7 +330,6 @@ export default function InboxPage() {
           ))}
         </div>
 
-        {/* Messages */}
         <div className="flex-1 overflow-auto">
           {loading ? (
             <div className="p-8 text-center">
@@ -427,11 +408,9 @@ export default function InboxPage() {
         </div>
       </div>
 
-      {/* Message Detail */}
       <div className="flex-1 bg-gray-50 flex flex-col">
         {selectedMessage ? (
           <>
-            {/* Message Header */}
             <div className="bg-white border-b p-4">
               <div className="flex items-center justify-between">
                 <div>
@@ -475,7 +454,6 @@ export default function InboxPage() {
               </div>
             </div>
 
-            {/* Conversation Thread */}
             <div className="flex-1 overflow-auto p-6">
               {loadingThread ? (
                 <div className="flex items-center justify-center py-8">
@@ -530,7 +508,6 @@ export default function InboxPage() {
                 </div>
               )}
 
-              {/* Meeting Readiness Alert */}
               {selectedMessage.meetingReadiness?.readiness === "ready" && (
                 <div className="mt-4 bg-green-50 rounded-lg border border-green-200 p-4 max-w-3xl">
                   <div className="flex items-center gap-2 mb-2">
@@ -562,7 +539,6 @@ export default function InboxPage() {
                 </div>
               )}
 
-              {/* Meeting Scheduler */}
               {showMeetingScheduler && (
                 <div className="mt-4 bg-blue-50 rounded-lg border border-blue-200 p-4 max-w-3xl">
                   <div className="flex items-center gap-2 mb-3">
@@ -642,7 +618,6 @@ export default function InboxPage() {
                 </div>
               )}
 
-              {/* AI Draft Reply */}
               {(showReplyEditor || selectedMessage.aiDraftReply) && (
                 <div className="mt-6 bg-purple-50 rounded-lg border border-purple-200 p-6 max-w-3xl">
                   <div className="flex items-center gap-2 mb-3">
@@ -704,7 +679,6 @@ export default function InboxPage() {
               )}
             </div>
 
-            {/* Reply Box */}
             <div className="bg-white border-t p-4">
               <div className="flex items-center gap-3">
                 <Button

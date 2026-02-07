@@ -63,7 +63,6 @@ export default function CompanySetupPage() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // Form state
   const [formData, setFormData] = useState({
     companyName: "",
     companyWebsite: "",
@@ -80,7 +79,6 @@ export default function CompanySetupPage() {
   const [painPoints, setPainPoints] = useState<string[]>([]);
   const [differentiators, setDifferentiators] = useState<string[]>([]);
 
-  // Load existing company context
   useEffect(() => {
     fetchCompany();
   }, []);
@@ -183,14 +181,12 @@ export default function CompanySetupPage() {
         throw new Error(data.error || "Analysis failed");
       }
 
-      // Update form with discovered data
       if (data.analysis) {
         setFormData(prev => ({
           ...prev,
           companyDescription: data.analysis.summary || prev.companyDescription,
         }));
 
-        // Add AI-discovered value props
         const aiValueProps = (data.analysis.valuePropositions || []).map((vp: Omit<ValueProposition, 'source'>) => ({
           ...vp,
           source: "ai_discovered" as const,
@@ -207,7 +203,6 @@ export default function CompanySetupPage() {
 
       setMessage({ type: "success", text: "Website analyzed! Review the discovered insights below." });
 
-      // Refresh company data
       fetchCompany();
     } catch (error) {
       setMessage({ type: "error", text: error instanceof Error ? error.message : "Analysis failed" });
@@ -267,7 +262,6 @@ export default function CompanySetupPage() {
         </p>
       </div>
 
-      {/* Message */}
       {message && (
         <div
           className={`mb-6 p-4 rounded-lg flex items-start gap-3 ${
@@ -287,7 +281,6 @@ export default function CompanySetupPage() {
         </div>
       )}
 
-      {/* Basic Info */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2 bg-blue-50 rounded-lg">
@@ -376,7 +369,6 @@ export default function CompanySetupPage() {
         </div>
       </div>
 
-      {/* Value Propositions */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -454,7 +446,6 @@ export default function CompanySetupPage() {
         )}
       </div>
 
-      {/* Target Markets */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
@@ -523,7 +514,6 @@ export default function CompanySetupPage() {
         )}
       </div>
 
-      {/* Pain Points & Differentiators */}
       <div className="grid grid-cols-2 gap-6 mb-6">
         <div className="bg-white rounded-xl border p-6 shadow-sm">
           <h3 className="font-semibold text-gray-900 mb-3">Pain Points Solved</h3>
@@ -598,7 +588,6 @@ export default function CompanySetupPage() {
         </div>
       </div>
 
-      {/* Email Settings */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center gap-3 mb-4">
           <div className="p-2 bg-orange-50 rounded-lg">
@@ -665,7 +654,6 @@ export default function CompanySetupPage() {
         </div>
       </div>
 
-      {/* Save Button */}
       <div className="flex justify-end gap-3">
         <Button onClick={handleSave} disabled={isSaving}>
           {isSaving ? (
@@ -682,7 +670,6 @@ export default function CompanySetupPage() {
         </Button>
       </div>
 
-      {/* AI Insights (if available) */}
       {company?.aiInsights && (
         <div className="mt-8 bg-purple-50 rounded-xl border border-purple-200 p-6">
           <div className="flex items-center gap-3 mb-4">

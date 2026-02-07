@@ -2,15 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, emailSequences } from "@/lib/db";
 import { eq, inArray, or } from "drizzle-orm";
 
-/**
- * POST /api/sequences/approve-bulk
- *
- * Bulk approve multiple sequences
- *
- * Request body:
- * - sequenceIds: string[] - IDs of sequences to approve (optional, if not provided approves all pending)
- * - approveAll: boolean - If true, approves all pending_review and draft sequences
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -19,7 +10,6 @@ export async function POST(request: NextRequest) {
     let idsToApprove: string[] = [];
 
     if (approveAll) {
-      // Get all sequences that are pending review or draft
       const pendingSequences = await db
         .select({ id: emailSequences.id })
         .from(emailSequences)
@@ -48,7 +38,6 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Bulk update all specified sequences to approved
     const result = await db
       .update(emailSequences)
       .set({

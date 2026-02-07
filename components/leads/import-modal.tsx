@@ -36,7 +36,6 @@ interface PreviewData {
   filename: string;
 }
 
-// Custom field definition
 interface CustomField {
   id: string;
   name: string;
@@ -55,14 +54,12 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
     invalidCount: number;
   } | null>(null);
 
-  // Custom fields management
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [newCustomFieldName, setNewCustomFieldName] = useState("");
   const [showAddCustomField, setShowAddCustomField] = useState(false);
 
   const leadFields = getLeadFields();
 
-  // Combine standard fields with custom fields
   const allFields = [
     ...leadFields,
     ...customFields.map((cf) => ({
@@ -91,7 +88,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
     setError(null);
     setFile(selectedFile);
 
-    // Validate file type
     const validTypes = [".csv", ".xlsx", ".xls"];
     const isValid = validTypes.some((ext) => selectedFile.name.toLowerCase().endsWith(ext));
 
@@ -100,13 +96,12 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
       return;
     }
 
-    // Get preview from API
     const formData = new FormData();
     formData.append("file", selectedFile);
 
     try {
       const response = await fetch("/api/leads/import", {
-        method: "PUT", // PUT for preview
+        method: "PUT",
         body: formData,
       });
 
@@ -144,7 +139,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
 
   const handleRemoveCustomField = (id: string) => {
     setCustomFields((prev) => prev.filter((f) => f.id !== id));
-    // Also remove any mappings using this custom field
     setMappings((prev) => {
       const updated = { ...prev };
       for (const [header, field] of Object.entries(updated)) {
@@ -223,7 +217,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
           </DialogDescription>
         </DialogHeader>
 
-        {/* Upload Step */}
         {step === "upload" && (
           <div className="space-y-4">
             <div
@@ -258,7 +251,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
           </div>
         )}
 
-        {/* Mapping Step */}
         {step === "mapping" && previewData && (
           <div className="space-y-4">
             <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -278,7 +270,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
                 </div>
               </div>
 
-              {/* Custom Fields Section */}
               {customFields.length > 0 && (
                 <div className="bg-blue-50 rounded-lg p-3 space-y-2">
                   <p className="text-xs font-medium text-blue-700">Custom Fields</p>
@@ -301,7 +292,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
                 </div>
               )}
 
-              {/* Add Custom Field */}
               {showAddCustomField ? (
                 <div className="flex items-center gap-2 bg-gray-50 p-3 rounded-lg">
                   <Input
@@ -387,7 +377,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
               </div>
             </div>
 
-            {/* Preview Table */}
             <div className="space-y-2">
               <h3 className="font-medium text-gray-900">Preview (first 5 rows)</h3>
               <div className="overflow-x-auto border rounded-lg">
@@ -434,7 +423,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
           </div>
         )}
 
-        {/* Importing Step */}
         {step === "importing" && (
           <div className="py-8 text-center">
             <div className="animate-spin h-12 w-12 border-4 border-peach-500 border-t-transparent rounded-full mx-auto mb-4" />
@@ -443,7 +431,6 @@ export function ImportModal({ open, onClose, onImportComplete }: ImportModalProp
           </div>
         )}
 
-        {/* Complete Step */}
         {step === "complete" && importResult && (
           <div className="py-8 text-center space-y-4">
             <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">

@@ -1,24 +1,13 @@
-/**
- * Meeting Prep Generator
- *
- * Creates preparation documents for scheduled calls including:
- * - Prospect background summary
- * - Key talking points
- * - Potential objections and responses
- */
-
 import { generateText } from "ai";
 import { getModel } from "@/lib/ai/provider";
 import { getActiveCompanyContext } from "@/lib/prompts/get-prompts";
 
 export interface MeetingPrepInput {
-  // Prospect info
   firstName: string;
   lastName: string;
   jobTitle: string;
   email: string;
 
-  // School info
   schoolName: string;
   schoolWebsite?: string | null;
   schoolCountry?: string | null;
@@ -27,27 +16,22 @@ export interface MeetingPrepInput {
   studentCount?: number | null;
   deviceAccess?: string | null;
 
-  // Context
   researchSummary?: string | null;
-  conversationHistory?: string; // Email thread
+  conversationHistory?: string;
   leadScore?: number | null;
   scoreReasons?: string[] | null;
 }
 
 export interface MeetingPrep {
-  // 2-paragraph rundown
   prospectSummary: string;
 
-  // 5 talking points
   talkingPoints: string[];
 
-  // 3 objections with responses
   objections: {
     objection: string;
     response: string;
   }[];
 
-  // Quick facts for reference
   quickFacts: {
     label: string;
     value: string;
@@ -116,25 +100,19 @@ Format your response as JSON:
 }`;
 }
 
-/**
- * Generate meeting preparation document
- */
 export async function generateMeetingPrep(
   input: MeetingPrepInput
 ): Promise<MeetingPrep> {
   const company = await getActiveCompanyContext();
 
-  // Build the prompt with actual values
   let prompt = await buildMeetingPrepPrompt();
 
-  // Replace placeholders
   prompt = prompt.replace("{firstName}", input.firstName);
   prompt = prompt.replace("{lastName}", input.lastName);
   prompt = prompt.replace("{jobTitle}", input.jobTitle);
   prompt = prompt.replace("{email}", input.email);
   prompt = prompt.replace("{schoolName}", input.schoolName);
 
-  // Handle optional fields
   prompt = prompt.replace(
     '{schoolWebsite ? "Website: " + schoolWebsite : ""}',
     input.schoolWebsite ? `Website: ${input.schoolWebsite}` : ""
@@ -184,7 +162,6 @@ export async function generateMeetingPrep(
       prompt,
     });
 
-    // Parse JSON response
     const jsonMatch = text.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       throw new Error("Failed to parse meeting prep response");
@@ -192,7 +169,6 @@ export async function generateMeetingPrep(
 
     const prep = JSON.parse(jsonMatch[0]) as MeetingPrep;
 
-    // Validate structure
     if (
       !prep.prospectSummary ||
       !Array.isArray(prep.talkingPoints) ||
@@ -206,7 +182,6 @@ export async function generateMeetingPrep(
   } catch (error) {
     console.error("[MeetingPrep] Generation error:", error);
 
-    // Return a basic fallback
     return {
       prospectSummary: `${input.firstName} ${input.lastName} is a ${input.jobTitle} at ${input.schoolName}. They have shown interest in learning more about ${company?.companyName || "your product"}.\n\nBased on their role and school profile, they likely have influence over technology adoption decisions and may be evaluating solutions for their institution.`,
       talkingPoints: [
@@ -243,9 +218,6 @@ export async function generateMeetingPrep(
   }
 }
 
-/**
- * Format meeting prep as markdown for display
- */
 export function formatMeetingPrepAsMarkdown(prep: MeetingPrep): string {
   let md = "## Meeting Preparation\n\n";
 

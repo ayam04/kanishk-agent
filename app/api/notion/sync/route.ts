@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { syncLeadToNotion, testNotionConnection } from "@/lib/services/notion-client";
 
-/**
- * POST /api/notion/sync
- * Sync a lead to Notion CRM
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -41,10 +37,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * GET /api/notion/sync
- * Test Notion connection and database access
- */
 export async function GET() {
   try {
     const result = await testNotionConnection();

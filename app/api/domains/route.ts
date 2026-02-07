@@ -3,11 +3,6 @@ import { db, sendingDomains, type NewSendingDomain } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { getDomainStats } from "@/lib/services/email-sender";
 
-/**
- * GET /api/domains
- *
- * List all sending domains with stats
- */
 export async function GET() {
   try {
     const stats = await getDomainStats();
@@ -21,11 +16,6 @@ export async function GET() {
   }
 }
 
-/**
- * POST /api/domains
- *
- * Create a new sending domain
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -39,7 +29,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check if domain already exists
     const existing = await db
       .select()
       .from(sendingDomains)
@@ -77,11 +66,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * PATCH /api/domains
- *
- * Update a sending domain
- */
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
@@ -94,7 +78,6 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    // Handle date conversion
     if (updates.warmupStartDate) {
       updates.warmupStartDate = new Date(updates.warmupStartDate);
     }
@@ -122,11 +105,6 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-/**
- * DELETE /api/domains
- *
- * Delete a sending domain
- */
 export async function DELETE(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);

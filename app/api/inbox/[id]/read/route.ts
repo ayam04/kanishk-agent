@@ -1,10 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { markAsRead } from "@/lib/services/reply-processor";
 
-/**
- * POST /api/inbox/[id]/read
- * Mark a message as read
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

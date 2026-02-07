@@ -1,15 +1,5 @@
-/**
- * Reply Processor Service
- *
- * Handles incoming email replies:
- * - Matches reply to lead
- * - Stops active sequence
- * - Generates AI draft reply
- * - Updates lead status
- */
-
 import { db, leads, emailSequences, inboxMessages } from "@/lib/db";
-import { eq, or, sql } from "drizzle-orm";
+import { eq, or, sql, desc } from "drizzle-orm";
 import { generateDraftReply } from "@/lib/ai/draft-reply";
 
 export interface IncomingEmail {
@@ -33,24 +23,17 @@ export interface ProcessedReply {
   error?: string;
 }
 
-/**
- * Extract email address from "Name <email>" format
- */
 function extractEmail(fromField: string): string {
   const match = fromField.match(/<([^>]+)>/);
   return match ? match[1].toLowerCase() : fromField.toLowerCase();
 }
 
-/**
- * Process an incoming email reply
- */
 export async function processReply(email: IncomingEmail): Promise<ProcessedReply> {
   try {
     const senderEmail = extractEmail(email.from);
 
     console.log(`[Reply Processor] Processing reply from: ${senderEmail}`);
 
-    // Find lead by email
     const [lead] = await db
       .select()
       .from(leads)
@@ -64,13 +47,11 @@ export async function processReply(email: IncomingEmail): Promise<ProcessedReply
       };
     }
 
-    // Find active sequence for this lead
     const [sequence] = await db
       .select()
       .from(emailSequences)
       .where(eq(emailSequences.leadId, lead.id));
 
-    // Stop the sequence if it exists and is active
     if (sequence && sequence.status === "active") {
       await db
         .update(emailSequences)
@@ -84,7 +65,6 @@ export async function processReply(email: IncomingEmail): Promise<ProcessedReply
       console.log(`[Reply Processor] Stopped sequence ${sequence.id}`);
     }
 
-    // Update lead status to replied
     await db
       .update(leads)
       .set({
@@ -93,16 +73,22 @@ export async function processReply(email: IncomingEmail): Promise<ProcessedReply
       })
       .where(eq(leads.id, lead.id));
 
-    // Generate AI draft reply
     let aiDraft: string | undefined;
     let aiDraftGenerated = false;
 
     try {
-      // Get conversation history
       const previousMessages = await db
-        .select()
+        .select({
+          direction: inboxMessages.direction,
+          subject: inboxMessages.subject,
+          body: inboxMessages.body,
+          receivedAt: inboxMessages.receivedAt,
+          createdAt: inboxMessages.createdAt,
+        })
         .from(inboxMessages)
-        .where(eq(inboxMessages.leadId, lead.id));
+        .where(eq(inboxMessages.leadId, lead.id))
+        .orderBy(desc(inboxMessages.receivedAt))
+        .limit(10);
 
       aiDraft = await generateDraftReply({
         lead,
@@ -119,7 +105,6 @@ export async function processReply(email: IncomingEmail): Promise<ProcessedReply
       console.error("[Reply Processor] Failed to generate AI draft:", error);
     }
 
-    // Save the incoming message to inbox
     const [inboxMessage] = await db
       .insert(inboxMessages)
       .values({
@@ -160,9 +145,6 @@ export async function processReply(email: IncomingEmail): Promise<ProcessedReply
   }
 }
 
-/**
- * Mark a message as read
- */
 export async function markAsRead(
   messageId: string,
   userId?: string
@@ -188,9 +170,6 @@ export async function markAsRead(
     .where(eq(inboxMessages.id, messageId));
 }
 
-/**
- * Get inbox stats
- */
 export async function getInboxStats(): Promise<{
   total: number;
   unread: number;

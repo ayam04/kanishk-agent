@@ -1,10 +1,3 @@
-/**
- * Saarthi AI Lead Search Client
- *
- * Connects to your existing lead search endpoint that uses NLP
- * to find school decision makers based on natural language queries.
- */
-
 export interface SaarthiLead {
   name: string;
   title: string;
@@ -25,23 +18,13 @@ export interface SaarthiSearchResponse {
 
 export interface SaarthiSearchRequest {
   query: string;
-  // Add any other parameters your API accepts
   limit?: number;
   region?: string;
 }
 
-// Lead search API endpoint
 const LEAD_API_URL = process.env.LEAD_API_URL;
-const SAARTHI_TIMEOUT = 200000; // 200 seconds (API can take up to 3 minutes)
+const SAARTHI_TIMEOUT = 200000;
 
-/**
- * Search for leads using natural language query
- *
- * @example
- * const results = await searchLeads({
- *   query: "Decision makers at IB schools in Southeast Asia where students have device access and fees > $2000/year"
- * });
- */
 export async function searchLeads(request: SaarthiSearchRequest): Promise<SaarthiSearchResponse> {
   if (!LEAD_API_URL) {
     throw new Error("LEAD_API_URL environment variable is not set. Configure it in .env.local");
@@ -69,7 +52,6 @@ export async function searchLeads(request: SaarthiSearchRequest): Promise<Saarth
 
     const data = await response.json();
 
-    // Handle different response formats
     if (Array.isArray(data)) {
       return { data, query: request.query, total: data.length };
     }
@@ -78,7 +60,6 @@ export async function searchLeads(request: SaarthiSearchRequest): Promise<Saarth
       return { ...data, query: request.query, total: data.data.length };
     }
 
-    // Unexpected format
     console.warn("Unexpected Saarthi response format:", data);
     return { data: [], query: request.query, total: 0 };
 
@@ -96,9 +77,6 @@ export async function searchLeads(request: SaarthiSearchRequest): Promise<Saarth
   }
 }
 
-/**
- * Transform Saarthi lead to our database format
- */
 export function transformSaarthiLead(lead: SaarthiLead): {
   firstName: string;
   lastName: string;
@@ -112,18 +90,14 @@ export function transformSaarthiLead(lead: SaarthiLead): {
   researchSummary: string;
   leadScore: number | null;
 } {
-  // Parse name into first/last
   const nameParts = lead.name.trim().split(/\s+/);
   const firstName = nameParts[0] || "";
   const lastName = nameParts.slice(1).join(" ") || "";
 
-  // Parse location into country/region
   const locationParts = lead.location?.split(",").map(p => p.trim()) || [];
   const schoolRegion = locationParts[0] || null;
   const schoolCountry = locationParts[locationParts.length - 1] || null;
 
-  // Calculate initial lead score from confidence
-  // confidence 0.95 -> score 9, confidence 0.7 -> score 7
   const leadScore = lead.confidence ? Math.round(lead.confidence * 10) : null;
 
   return {
@@ -141,9 +115,6 @@ export function transformSaarthiLead(lead: SaarthiLead): {
   };
 }
 
-/**
- * Transform multiple leads
- */
 export function transformSaarthiLeads(leads: SaarthiLead[]) {
   return leads.map(transformSaarthiLead);
 }

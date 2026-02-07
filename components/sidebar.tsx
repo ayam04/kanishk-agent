@@ -30,7 +30,6 @@ export function Sidebar() {
 
   return (
     <div className="flex h-full w-64 flex-col bg-white border-r">
-      {/* Logo */}
       <div className="flex h-16 items-center px-6 border-b">
         <div className="flex items-center gap-2">
           <div className="h-8 w-8 rounded-lg bg-gradient-to-br from-peach-400 to-peach-600 flex items-center justify-center">
@@ -40,7 +39,6 @@ export function Sidebar() {
         </div>
       </div>
 
-      {/* Navigation */}
       <nav className="flex-1 px-4 py-4 space-y-1">
         {navigation.map((item) => {
           const isActive = pathname === item.href;
@@ -62,7 +60,6 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Footer - Settings */}
       <div className="border-t p-4 space-y-1">
         <Link
           href="/settings/company"

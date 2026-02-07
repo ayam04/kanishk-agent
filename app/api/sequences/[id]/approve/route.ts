@@ -2,11 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, emailSequences } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
-/**
- * POST /api/sequences/[id]/approve
- *
- * Approve a sequence for sending
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }

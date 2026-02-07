@@ -25,7 +25,6 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-// Default content from the prompt files
 import { SKILL_PROMPT } from "@/lib/prompts/skill";
 import { PEACH_OVERVIEW } from "@/lib/prompts/peach-overview";
 import { VALUE_PROPOSITIONS } from "@/lib/prompts/value-propositions";
@@ -87,7 +86,6 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // Load from localStorage on mount
   useEffect(() => {
     const loaded: Record<TabId, string> = {
       skill: "",
@@ -103,7 +101,6 @@ export default function SettingsPage() {
     setContent(loaded);
   }, []);
 
-  // Handle content change
   const handleChange = (value: string) => {
     setContent((prev) => ({ ...prev, [activeTab]: value }));
     setHasChanges((prev) => ({
@@ -113,11 +110,9 @@ export default function SettingsPage() {
     setSaved(false);
   };
 
-  // Save to localStorage
   const handleSave = async () => {
     setSaving(true);
 
-    // Save to localStorage
     for (const tab of TABS) {
       if (content[tab.id] !== DEFAULTS[tab.id]) {
         localStorage.setItem(STORAGE_KEYS[tab.id], content[tab.id]);
@@ -126,7 +121,6 @@ export default function SettingsPage() {
       }
     }
 
-    // Also save to API for server-side use
     try {
       await fetch("/api/settings/prompts", {
         method: "POST",
@@ -147,7 +141,6 @@ export default function SettingsPage() {
     setTimeout(() => setSaved(false), 2000);
   };
 
-  // Reset to default
   const handleReset = () => {
     setContent((prev) => ({ ...prev, [activeTab]: DEFAULTS[activeTab] }));
     setHasChanges((prev) => ({ ...prev, [activeTab]: false }));
@@ -160,7 +153,6 @@ export default function SettingsPage() {
 
   return (
     <div className="p-6 max-w-6xl mx-auto">
-      {/* Header */}
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Email Generation Settings</h1>
         <p className="text-gray-500 mt-1">
@@ -169,7 +161,6 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {/* Info Banner */}
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6 flex items-start gap-3">
         <AlertCircle className="h-5 w-5 text-blue-600 flex-shrink-0 mt-0.5" />
         <div className="text-sm text-blue-800">
@@ -183,7 +174,6 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex gap-6">
-        {/* Sidebar Tabs */}
         <div className="w-64 flex-shrink-0">
           <div className="bg-white rounded-lg border p-2 space-y-1">
             {TABS.map((tab) => (
@@ -216,7 +206,6 @@ export default function SettingsPage() {
             ))}
           </div>
 
-          {/* Save/Reset Actions */}
           <div className="mt-4 space-y-2">
             <Button
               className="w-full"
@@ -255,10 +244,8 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Editor */}
         <div className="flex-1">
           <div className="bg-white rounded-lg border">
-            {/* Editor Header */}
             <div className="flex items-center justify-between p-4 border-b">
               <div className="flex items-center gap-2">
                 <FileText className="h-5 w-5 text-gray-400" />
@@ -274,7 +261,6 @@ export default function SettingsPage() {
               </div>
             </div>
 
-            {/* Textarea */}
             <textarea
               value={content[activeTab]}
               onChange={(e) => handleChange(e.target.value)}

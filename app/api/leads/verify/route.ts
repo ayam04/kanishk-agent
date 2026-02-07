@@ -1,45 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, leads } from "@/lib/db";
-import { eq, inArray, and, isNull, or, like } from "drizzle-orm";
+import { eq, inArray, and, isNull, or, like, sql } from "drizzle-orm";
 import { verifyEmails, getVerificationStats } from "@/lib/services/email-verify";
 
-/**
- * POST /api/leads/verify
- *
- * Verify emails for selected leads
- *
- * Request body:
- * {
- *   leadIds?: string[]  // Specific leads to verify (optional)
- *   verifyAll?: boolean // Verify all unverified leads
- * }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { leadIds, verifyAll } = body;
 
-    // Get leads to verify
     let leadsToVerify;
 
     if (verifyAll) {
-      // Get all leads that haven't been verified and have real emails
       leadsToVerify = await db
         .select({ id: leads.id, email: leads.email })
         .from(leads)
         .where(
           and(
             eq(leads.emailVerified, false),
-            // Exclude placeholder emails
             or(
               isNull(leads.email),
-              // Not a placeholder email
               like(leads.email, "%@%.%")
             )
           )
         );
 
-      // Filter out placeholder emails
       leadsToVerify = leadsToVerify.filter(
         (l) => l.email && !l.email.includes("@placeholder")
       );
@@ -49,7 +33,6 @@ export async function POST(request: NextRequest) {
         .from(leads)
         .where(inArray(leads.id, leadIds));
 
-      // Filter out placeholder emails
       leadsToVerify = leadsToVerify.filter(
         (l) => l.email && !l.email.includes("@placeholder")
       );
@@ -75,43 +58,54 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // Extract emails
     const emails = leadsToVerify.map((l) => l.email).filter(Boolean) as string[];
 
     console.log(`[Email Verify] Verifying ${emails.length} emails...`);
 
-    // Verify all emails
     const results = await verifyEmails(emails);
 
-    // Create map of email -> result
     const resultMap = new Map(results.map((r) => [r.email, r]));
 
-    // Update leads in database
-    const updates = await Promise.all(
-      leadsToVerify.map(async (lead) => {
-        if (!lead.email) return null;
+    const validLeadIds: string[] = [];
+    const invalidLeadIds: string[] = [];
+    const updateDetails: Array<{ id: string; email: string; isValid: boolean; reason: string }> = [];
 
-        const result = resultMap.get(lead.email.toLowerCase());
-        if (!result) return null;
+    for (const lead of leadsToVerify) {
+      if (!lead.email) continue;
+      const result = resultMap.get(lead.email.toLowerCase());
+      if (!result) continue;
 
-        await db
-          .update(leads)
-          .set({
-            emailVerified: result.isValid,
-            updatedAt: new Date(),
-          })
-          .where(eq(leads.id, lead.id));
+      if (result.isValid) {
+        validLeadIds.push(lead.id);
+      } else {
+        invalidLeadIds.push(lead.id);
+      }
+      updateDetails.push({
+        id: lead.id,
+        email: lead.email,
+        isValid: result.isValid,
+        reason: result.reason,
+      });
+    }
 
-        return {
-          id: lead.id,
-          email: lead.email,
-          isValid: result.isValid,
-          reason: result.reason,
-        };
-      })
-    );
+    const batchUpdates = [];
+    if (validLeadIds.length > 0) {
+      batchUpdates.push(
+        db.update(leads)
+          .set({ emailVerified: true, updatedAt: new Date() })
+          .where(inArray(leads.id, validLeadIds))
+      );
+    }
+    if (invalidLeadIds.length > 0) {
+      batchUpdates.push(
+        db.update(leads)
+          .set({ emailVerified: false, updatedAt: new Date() })
+          .where(inArray(leads.id, invalidLeadIds))
+      );
+    }
+    await Promise.all(batchUpdates);
 
-    const validUpdates = updates.filter(Boolean);
+    const validUpdates = updateDetails;
     const stats = getVerificationStats(results);
 
     console.log(
@@ -134,34 +128,24 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * GET /api/leads/verify/stats
- *
- * Get verification stats for all leads
- */
 export async function GET() {
   try {
-    const allLeads = await db
+    const result = await db
       .select({
-        email: leads.email,
-        emailVerified: leads.emailVerified,
+        total: sql<number>`count(*)::int`,
+        withEmail: sql<number>`count(*) filter (where ${leads.email} is not null and ${leads.email} not like '%@placeholder%')::int`,
+        verified: sql<number>`count(*) filter (where ${leads.emailVerified} = true)::int`,
       })
       .from(leads);
 
-    const total = allLeads.length;
-    const withEmail = allLeads.filter(
-      (l) => l.email && !l.email.includes("@placeholder")
-    ).length;
-    const verified = allLeads.filter((l) => l.emailVerified).length;
-    const unverified = withEmail - verified;
-    const noEmail = total - withEmail;
+    const { total, withEmail, verified } = result[0] || { total: 0, withEmail: 0, verified: 0 };
 
     return NextResponse.json({
       total,
       withEmail,
       verified,
-      unverified,
-      noEmail,
+      unverified: withEmail - verified,
+      noEmail: total - withEmail,
     });
   } catch (error) {
     console.error("[Email Verify Stats] Error:", error);

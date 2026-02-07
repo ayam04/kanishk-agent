@@ -2,19 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { processReply } from "@/lib/services/reply-processor";
 import { syncLeadToNotion } from "@/lib/services/notion-client";
 
-/**
- * POST /api/webhooks/email
- *
- * Webhook endpoint for inbound email processing.
- * Can be used with any email forwarding service that sends
- * inbound emails as JSON webhooks.
- *
- * Expected payload:
- * {
- *   type: "email.received",
- *   data: { from, to, subject, text, html, email_id, in_reply_to, created_at }
- * }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -59,11 +46,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * GET /api/webhooks/email
- *
- * Verification endpoint for webhook setup
- */
 export async function GET() {
   return NextResponse.json({
     status: "Email webhook endpoint active",

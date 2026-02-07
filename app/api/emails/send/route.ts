@@ -3,17 +3,6 @@ import { db, emailSequences, leads } from "@/lib/db";
 import { eq, and, inArray } from "drizzle-orm";
 import { sendEmail, scheduleNextEmail } from "@/lib/services/email-sender";
 
-/**
- * POST /api/emails/send
- *
- * Send emails for approved sequences
- *
- * Request body:
- * {
- *   sequenceIds: string[]  // Sequences to send
- *   emailNumber?: number   // Which email to send (1-5), defaults to next in sequence
- * }
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -26,7 +15,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Get sequences with lead data
     const sequences = await db
       .select({
         sequence: emailSequences,
@@ -53,7 +41,6 @@ export async function POST(request: NextRequest) {
     }> = [];
 
     for (const { sequence, lead } of sequences) {
-      // Determine which email to send
       const targetEmail = emailNumber || (sequence.currentEmail || 0) + 1;
 
       if (targetEmail > 5) {
@@ -66,7 +53,6 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Check if lead has a real email
       if (!lead.email || lead.email.includes("@placeholder")) {
         results.push({
           sequenceId: sequence.id,
@@ -77,7 +63,6 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Get email content
       const subjectKey = `email${targetEmail}Subject` as keyof typeof sequence;
       const bodyKey = `email${targetEmail}Body` as keyof typeof sequence;
 
@@ -94,7 +79,6 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      // Send the email
       const sendResult = await sendEmail({
         to: lead.email,
         subject,
@@ -105,7 +89,6 @@ export async function POST(request: NextRequest) {
       });
 
       if (sendResult.success) {
-        // Update sequence status to active
         await db
           .update(emailSequences)
           .set({
@@ -115,17 +98,15 @@ export async function POST(request: NextRequest) {
           })
           .where(eq(emailSequences.id, sequence.id));
 
-        // Update lead status
-        await db
-          .update(leads)
-          .set({
-            status: "emailing",
-            updatedAt: new Date(),
-          })
-          .where(eq(leads.id, lead.id));
-
-        // Schedule next email
-        const nextSendDate = await scheduleNextEmail(sequence.id);
+        const [, nextSendDate] = await Promise.all([
+          db.update(leads)
+            .set({
+              status: "emailing",
+              updatedAt: new Date(),
+            })
+            .where(eq(leads.id, lead.id)),
+          scheduleNextEmail(sequence.id),
+        ]);
 
         results.push({
           sequenceId: sequence.id,

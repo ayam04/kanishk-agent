@@ -53,7 +53,6 @@ export default function DomainsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Modal state
   const [showAddModal, setShowAddModal] = useState(false);
   const [isAdding, setIsAdding] = useState(false);
   const [newDomain, setNewDomain] = useState({
@@ -62,10 +61,8 @@ export default function DomainsPage() {
     fromName: "",
   });
 
-  // SMTP check
   const [smtpConfigured, setSmtpConfigured] = useState<boolean | null>(null);
 
-  // Fetch domains
   const fetchDomains = async () => {
     setLoading(true);
     setError(null);
@@ -85,7 +82,6 @@ export default function DomainsPage() {
     }
   };
 
-  // Check SMTP configuration
   const checkSmtp = async () => {
     try {
       const response = await fetch("/api/domains/check-smtp");
@@ -101,7 +97,6 @@ export default function DomainsPage() {
     checkSmtp();
   }, []);
 
-  // Add domain
   const handleAddDomain = async () => {
     if (!newDomain.domain || !newDomain.fromEmail || !newDomain.fromName) {
       return;
@@ -136,7 +131,6 @@ export default function DomainsPage() {
     }
   };
 
-  // Delete domain
   const handleDeleteDomain = async (id: string) => {
     try {
       const response = await fetch(`/api/domains?id=${id}`, {
@@ -154,7 +148,6 @@ export default function DomainsPage() {
     }
   };
 
-  // Toggle domain active status
   const handleToggleActive = async (domain: Domain) => {
     try {
       const response = await fetch("/api/domains", {
@@ -179,7 +172,6 @@ export default function DomainsPage() {
 
   return (
     <div className="p-8 max-w-4xl mx-auto">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Sending Domains</h1>
@@ -199,7 +191,6 @@ export default function DomainsPage() {
         </div>
       </div>
 
-      {/* SMTP Warning */}
       {smtpConfigured === false && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-6 flex items-start gap-3">
           <AlertCircle className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" />
@@ -223,7 +214,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
         </div>
       )}
 
-      {/* Setup Guide */}
       {domains.length === 0 && !loading && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-6 mb-6">
           <h3 className="font-semibold text-blue-900 mb-2">Quick Setup Guide (Gmail SMTP)</h3>
@@ -247,7 +237,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
         </div>
       )}
 
-      {/* Error */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 flex items-center gap-3">
           <AlertCircle className="h-5 w-5 text-red-500" />
@@ -263,7 +252,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
         </div>
       )}
 
-      {/* Domains List */}
       <div className="bg-white rounded-xl border shadow-sm">
         {loading ? (
           <div className="p-12 text-center">
@@ -311,7 +299,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
                   </div>
 
                   <div className="flex items-center gap-6">
-                    {/* Stats */}
                     <div className="text-right">
                       <p className="text-sm font-medium text-gray-900">
                         {domain.sentToday} / {domain.dailyLimit}
@@ -319,7 +306,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
                       <p className="text-xs text-gray-500">sent today</p>
                     </div>
 
-                    {/* Warmup Progress */}
                     <div className="text-right">
                       <p className="text-sm font-medium text-gray-900">
                         {domain.warmupDays} days
@@ -327,7 +313,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
                       <p className="text-xs text-gray-500">warmup</p>
                     </div>
 
-                    {/* Status Toggle */}
                     <button
                       onClick={() => handleToggleActive(domain)}
                       className={`px-3 py-1 rounded-full text-xs font-medium ${
@@ -340,7 +325,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
                       {domain.isActive ? "Active" : "Paused"}
                     </button>
 
-                    {/* Delete */}
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
                         <Button
@@ -368,7 +352,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
                   </div>
                 </div>
 
-                {/* Capacity Bar */}
                 <div className="mt-3 ml-14">
                   <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
                     <div
@@ -390,7 +373,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
         )}
       </div>
 
-      {/* Warmup Schedule Info */}
       <div className="mt-6 bg-gray-50 border rounded-lg p-4">
         <h3 className="font-medium text-gray-900 mb-2 flex items-center gap-2">
           <Settings className="h-4 w-4" />
@@ -415,7 +397,6 @@ SMTP_FROM_EMAIL=your.email@gmail.com`}
         </div>
       </div>
 
-      {/* Add Domain Modal */}
       <Dialog open={showAddModal} onOpenChange={setShowAddModal}>
         <DialogContent className="max-w-md">
           <DialogHeader>

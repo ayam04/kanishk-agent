@@ -43,7 +43,6 @@ const config: Config = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        // Peach brand colors
         peach: {
           50: "#fff7ed",
           100: "#ffedd5",

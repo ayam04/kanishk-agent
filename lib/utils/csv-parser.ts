@@ -10,7 +10,6 @@ export interface ParsedCSV {
   totalRows: number;
 }
 
-// Common column name mappings for auto-detection
 const COLUMN_MAPPINGS: Record<string, string[]> = {
   firstName: [
     "first_name", "firstname", "first name", "given name", "name_first",
@@ -83,24 +82,18 @@ const COLUMN_MAPPINGS: Record<string, string[]> = {
   ],
 };
 
-/**
- * Parse CSV or Excel file to structured data
- */
 export function parseCSVContent(content: string | ArrayBuffer, filename: string): ParsedCSV {
   let workbook: XLSX.WorkBook;
 
   if (filename.endsWith(".xlsx") || filename.endsWith(".xls") || filename.endsWith(".numbers")) {
-    // Excel/Numbers file
     workbook = XLSX.read(content, { type: "array" });
   } else {
-    // CSV file
     workbook = XLSX.read(content, { type: "string" });
   }
 
   const firstSheetName = workbook.SheetNames[0];
   const worksheet = workbook.Sheets[firstSheetName];
 
-  // Convert to JSON with header row
   const rawData = XLSX.utils.sheet_to_json<Record<string, unknown>>(worksheet, {
     defval: "",
     raw: false,
@@ -110,10 +103,8 @@ export function parseCSVContent(content: string | ArrayBuffer, filename: string)
     return { headers: [], rows: [], totalRows: 0 };
   }
 
-  // Get headers from first row keys
   const headers = Object.keys(rawData[0]);
 
-  // Convert to CSVRow format
   const rows: CSVRow[] = rawData.map((row) => {
     const csvRow: CSVRow = {};
     for (const key of headers) {
@@ -130,9 +121,6 @@ export function parseCSVContent(content: string | ArrayBuffer, filename: string)
   };
 }
 
-/**
- * Auto-detect column mappings based on header names
- */
 export function autoDetectMappings(headers: string[]): Record<string, string> {
   const mappings: Record<string, string> = {};
   const usedFields = new Set<string>();
@@ -141,7 +129,6 @@ export function autoDetectMappings(headers: string[]): Record<string, string> {
     const normalizedHeader = header.toLowerCase().trim().replace(/[_-]/g, " ");
 
     for (const [field, aliases] of Object.entries(COLUMN_MAPPINGS)) {
-      // Skip if this field is already mapped
       if (usedFields.has(field)) continue;
 
       const normalizedAliases = aliases.map(a => a.toLowerCase().replace(/[_-]/g, " "));
@@ -160,9 +147,6 @@ export function autoDetectMappings(headers: string[]): Record<string, string> {
   return mappings;
 }
 
-/**
- * Get available lead fields for mapping
- */
 export function getLeadFields(): { field: string; label: string; required: boolean }[] {
   return [
     { field: "firstName", label: "First Name", required: true },
@@ -187,9 +171,6 @@ export function getLeadFields(): { field: string; label: string; required: boole
   ];
 }
 
-/**
- * Transform CSV rows to lead objects using the provided mappings
- */
 export function transformToLeads(
   rows: CSVRow[],
   mappings: Record<string, string>
@@ -198,16 +179,13 @@ export function transformToLeads(
     const lead: Record<string, unknown> = {};
 
     for (const [csvColumn, leadField] of Object.entries(mappings)) {
-      // Skip columns marked to skip
       if (leadField === "_skip") continue;
 
       const value = row[csvColumn];
       if (value === undefined || value === "") continue;
 
-      // Handle special field transformations
       switch (leadField) {
         case "fullName": {
-          // Split full name into first/last
           const nameParts = String(value).trim().split(/\s+/);
           lead.firstName = nameParts[0] || "";
           lead.lastName = nameParts.slice(1).join(" ") || "";
@@ -215,7 +193,6 @@ export function transformToLeads(
         }
 
         case "curriculum": {
-          // Split curriculum by comma/semicolon if it's a string
           lead[leadField] = typeof value === "string"
             ? value.split(/[,;]/).map((c) => c.trim()).filter(Boolean)
             : [String(value)];
@@ -224,7 +201,6 @@ export function transformToLeads(
 
         case "annualFeesUsd":
         case "studentCount": {
-          // Parse numbers, removing currency symbols and commas
           const numStr = String(value).replace(/[$,£€\s]/g, "").trim();
           const num = parseInt(numStr, 10);
           lead[leadField] = isNaN(num) ? undefined : num;
@@ -232,13 +208,11 @@ export function transformToLeads(
         }
 
         case "confidence": {
-          // Parse confidence as decimal (0-1) or percentage
           const numStr = String(value).replace(/[%\s]/g, "").trim();
           let num = parseFloat(numStr);
           if (!isNaN(num)) {
-            // If > 1, assume it's a percentage
             if (num > 1) num = num / 100;
-            lead.leadScore = Math.round(num * 10); // Convert to 0-10 score
+            lead.leadScore = Math.round(num * 10);
           }
           break;
         }
@@ -257,9 +231,6 @@ export function transformToLeads(
   });
 }
 
-/**
- * Validate that required fields are present
- */
 export function validateLeads(
   leads: Array<Record<string, unknown>>
 ): {
@@ -273,10 +244,8 @@ export function validateLeads(
   leads.forEach((lead, index) => {
     const errors: string[] = [];
 
-    // Check required fields (email is special - can be missing for AI search results)
     for (const field of requiredFields) {
       if (field === "email") {
-        // Email can be null/empty - we'll need to find it later
         continue;
       }
       if (!lead[field]) {
@@ -284,7 +253,6 @@ export function validateLeads(
       }
     }
 
-    // Validate email format if present
     if (lead.email && typeof lead.email === "string") {
       const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
       if (!emailRegex.test(lead.email)) {
@@ -302,9 +270,6 @@ export function validateLeads(
   return { valid, invalid };
 }
 
-/**
- * Deduplicate leads by email or school+name combination
- */
 export function deduplicateLeads(
   leads: Array<Record<string, unknown>>
 ): Array<Record<string, unknown>> {
@@ -312,7 +277,6 @@ export function deduplicateLeads(
   const unique: Array<Record<string, unknown>> = [];
 
   for (const lead of leads) {
-    // Create a unique key - email if available, otherwise school+name
     const email = lead.email as string | undefined;
     const key = email
       ? email.toLowerCase()

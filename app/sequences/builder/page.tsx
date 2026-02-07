@@ -27,7 +27,6 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-// Available variables for personalization
 const VARIABLES = [
   { key: "firstName", label: "First Name", icon: User, example: "John" },
   { key: "lastName", label: "Last Name", icon: User, example: "Smith" },
@@ -40,7 +39,6 @@ const VARIABLES = [
   { key: "curriculum", label: "Curriculum", icon: GraduationCap, example: "IB, Cambridge" },
 ];
 
-// Delay options
 const DELAY_OPTIONS = [
   { value: 0, label: "Immediately" },
   { value: 1, label: "1 day" },
@@ -56,7 +54,7 @@ interface EmailStep {
   id: string;
   subject: string;
   body: string;
-  delay: number; // days after previous email
+  delay: number;
 }
 
 export default function SequenceBuilderPage() {
@@ -89,7 +87,6 @@ Best,
   const subjectRef = useRef<HTMLInputElement>(null);
   const [lastFocused, setLastFocused] = useState<"subject" | "body">("body");
 
-  // Sample data for preview
   const previewData = {
     firstName: "Sarah",
     lastName: "Johnson",
@@ -102,7 +99,6 @@ Best,
     curriculum: "IB, Cambridge",
   };
 
-  // Add new step
   const addStep = () => {
     const newStep: EmailStep = {
       id: String(Date.now()),
@@ -121,7 +117,6 @@ Best,
     setActiveStep(newStep.id);
   };
 
-  // Remove step
   const removeStep = (id: string) => {
     if (steps.length === 1) return;
     const newSteps = steps.filter((s) => s.id !== id);
@@ -131,12 +126,10 @@ Best,
     }
   };
 
-  // Update step
   const updateStep = (id: string, field: keyof EmailStep, value: string | number) => {
     setSteps(steps.map((s) => (s.id === id ? { ...s, [field]: value } : s)));
   };
 
-  // Insert variable
   const insertVariable = (variable: string) => {
     const tag = `{{${variable}}}`;
     const currentStep = steps.find((s) => s.id === activeStep);
@@ -148,7 +141,6 @@ Best,
       const end = input.selectionEnd || 0;
       const newValue = currentStep.subject.substring(0, start) + tag + currentStep.subject.substring(end);
       updateStep(activeStep, "subject", newValue);
-      // Restore cursor position
       setTimeout(() => {
         input.focus();
         input.setSelectionRange(start + tag.length, start + tag.length);
@@ -159,7 +151,6 @@ Best,
       const end = textarea.selectionEnd || 0;
       const newValue = currentStep.body.substring(0, start) + tag + currentStep.body.substring(end);
       updateStep(activeStep, "body", newValue);
-      // Restore cursor position
       setTimeout(() => {
         textarea.focus();
         textarea.setSelectionRange(start + tag.length, start + tag.length);
@@ -167,7 +158,6 @@ Best,
     }
   };
 
-  // Replace variables with preview data
   const replaceVariables = (text: string) => {
     let result = text;
     for (const [key, value] of Object.entries(previewData)) {
@@ -176,10 +166,8 @@ Best,
     return result;
   };
 
-  // Save sequence
   const handleSave = async () => {
     setIsSaving(true);
-    // TODO: Implement save to database
     await new Promise((r) => setTimeout(r, 1000));
     setSaved(true);
     setIsSaving(false);
@@ -190,7 +178,6 @@ Best,
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Header */}
       <div className="bg-white border-b sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -224,7 +211,6 @@ Best,
 
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex gap-6">
-          {/* Left Sidebar - Steps Timeline */}
           <div className="w-72 flex-shrink-0">
             <div className="bg-white rounded-xl border shadow-sm p-4">
               <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -235,7 +221,6 @@ Best,
               <div className="space-y-3">
                 {steps.map((step, index) => (
                   <div key={step.id} className="relative">
-                    {/* Connector Line */}
                     {index < steps.length - 1 && (
                       <div className="absolute left-5 top-14 w-0.5 h-8 bg-gray-200" />
                     )}
@@ -272,7 +257,6 @@ Best,
                       </div>
                     </button>
 
-                    {/* Delay Badge between steps */}
                     {index < steps.length - 1 && (
                       <div className="flex justify-center py-1">
                         <select
@@ -311,7 +295,6 @@ Best,
               )}
             </div>
 
-            {/* Variables Panel */}
             <div className="bg-white rounded-xl border shadow-sm p-4 mt-4">
               <button
                 onClick={() => setShowVariables(!showVariables)}
@@ -351,11 +334,9 @@ Best,
             </div>
           </div>
 
-          {/* Main Editor */}
           <div className="flex-1">
             {currentStep && (
               <div className="bg-white rounded-xl border shadow-sm">
-                {/* Email Header */}
                 <div className="p-4 border-b">
                   <div className="flex items-center justify-between mb-4">
                     <h3 className="font-semibold text-gray-900">
@@ -374,7 +355,6 @@ Best,
                     )}
                   </div>
 
-                  {/* Subject Line */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
                       Subject Line
@@ -402,7 +382,6 @@ Best,
                   </div>
                 </div>
 
-                {/* Email Body */}
                 <div className="p-4">
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Email Body
@@ -428,7 +407,6 @@ Best,
                     </button>
                   </div>
 
-                  {/* Variable hints */}
                   <div className="mt-3 flex flex-wrap gap-2">
                     <span className="text-xs text-gray-500">Quick insert:</span>
                     {VARIABLES.slice(0, 5).map((v) => (
@@ -443,7 +421,6 @@ Best,
                   </div>
                 </div>
 
-                {/* Delay Setting */}
                 {steps.findIndex((s) => s.id === activeStep) > 0 && (
                   <div className="p-4 border-t bg-gray-50 rounded-b-xl">
                     <div className="flex items-center gap-4">
@@ -472,7 +449,6 @@ Best,
         </div>
       </div>
 
-      {/* Preview Modal */}
       {showPreview && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-hidden">
@@ -484,7 +460,6 @@ Best,
             </div>
 
             <div className="p-4 max-h-[70vh] overflow-y-auto space-y-6">
-              {/* Preview Data Info */}
               <div className="bg-blue-50 rounded-lg p-3 text-sm">
                 <p className="font-medium text-blue-900 mb-1">Preview with sample data:</p>
                 <p className="text-blue-700">

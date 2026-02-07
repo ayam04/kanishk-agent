@@ -1,18 +1,8 @@
-/**
- * Email Sender Service
- *
- * Sends emails via SMTP (Gmail or any SMTP provider) with:
- * - Domain rotation
- * - Warmup limit enforcement
- * - Signature-based domain matching
- */
-
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { db, sendingDomains, emailSequences, leads, inboxMessages } from "@/lib/db";
 import { eq, and, sql } from "drizzle-orm";
 
-// Lazy initialization of SMTP transporter
 let smtpTransporter: Transporter | null = null;
 
 function getTransporter(): Transporter {
@@ -38,7 +28,6 @@ function getTransporter(): Transporter {
   return smtpTransporter;
 }
 
-/** Get the SMTP sender identity from env vars */
 function getSmtpSender(): { fromName: string; fromEmail: string } {
   return {
     fromName: process.env.SMTP_FROM_NAME || process.env.SMTP_USER || "",
@@ -46,22 +35,20 @@ function getSmtpSender(): { fromName: string; fromEmail: string } {
   };
 }
 
-// Cadence configuration (days between emails)
 export const EMAIL_CADENCE = {
-  1: 0,  // Email 1 sent immediately when sequence starts
-  2: 3,  // 3 days after Email 1
-  3: 4,  // 4 days after Email 2 (7 days total)
-  4: 5,  // 5 days after Email 3 (12 days total)
-  5: 7,  // 7 days after Email 4 (19 days total)
+  1: 0,
+  2: 3,
+  3: 4,
+  4: 5,
+  5: 7,
 };
 
-// Warmup schedule (days since warmup start -> daily limit)
 export const WARMUP_SCHEDULE = [
-  { days: 0, limit: 10 },   // Week 1: 10/day
-  { days: 7, limit: 25 },   // Week 2: 25/day
-  { days: 14, limit: 50 },  // Week 3: 50/day
-  { days: 21, limit: 75 },  // Week 4: 75/day
-  { days: 28, limit: 100 }, // Week 5+: 100/day (max)
+  { days: 0, limit: 10 },
+  { days: 7, limit: 25 },
+  { days: 14, limit: 50 },
+  { days: 21, limit: 75 },
+  { days: 28, limit: 100 },
 ];
 
 export interface SendEmailOptions {
@@ -84,15 +71,11 @@ export interface SendEmailResult {
   domain?: string;
 }
 
-/**
- * Calculate daily limit based on warmup progress
- */
 function calculateDailyLimit(warmupStartDate: Date): number {
   const daysSinceWarmup = Math.floor(
     (Date.now() - warmupStartDate.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  // Find the applicable limit from warmup schedule
   let limit = WARMUP_SCHEDULE[0].limit;
   for (const tier of WARMUP_SCHEDULE) {
     if (daysSinceWarmup >= tier.days) {
@@ -103,52 +86,54 @@ function calculateDailyLimit(warmupStartDate: Date): number {
   return limit;
 }
 
-/**
- * Get today's date string for tracking daily sends
- */
 function getTodayString(): string {
   return new Date().toISOString().split("T")[0];
 }
 
-/**
- * Reset daily counters if it's a new day
- */
-async function resetDailyCountersIfNeeded(): Promise<void> {
+async function resetDailyCountersIfNeeded(): Promise<boolean> {
   const today = getTodayString();
 
-  await db
+  const result = await db
     .update(sendingDomains)
     .set({ sentToday: 0, lastResetDate: today })
     .where(
       sql`${sendingDomains.lastResetDate} IS NULL OR ${sendingDomains.lastResetDate} != ${today}`
     );
+
+  // Returns true when at least one row was reset (rowCount available on Neon/pg drivers)
+  return (result as any).rowCount > 0;
 }
 
-/**
- * Select the best domain for sending
- *
- * Priority:
- * 1. Domain matching signature name (if provided)
- * 2. Preferred domain (if specified and available)
- * 3. Domain with most remaining capacity
- */
+// In-memory cache for active sending domains to avoid a DB round-trip on every send
+let domainCache: { domains: (typeof sendingDomains.$inferSelect)[]; fetchedAt: number } | null = null;
+const DOMAIN_CACHE_TTL = 30_000; // 30 seconds
+
 export async function selectDomain(
   signatureName?: string,
   preferredDomainId?: string
 ): Promise<{ domain: typeof sendingDomains.$inferSelect; remainingCapacity: number } | null> {
-  await resetDailyCountersIfNeeded();
+  const didReset = await resetDailyCountersIfNeeded();
 
-  // Get all active domains
-  const domains = await db
-    .select()
-    .from(sendingDomains)
-    .where(eq(sendingDomains.isActive, true));
+  // Invalidate cache when daily counters were actually reset so we get fresh sentToday values
+  if (didReset) {
+    domainCache = null;
+  }
+
+  let domains: (typeof sendingDomains.$inferSelect)[];
+  if (domainCache && Date.now() - domainCache.fetchedAt < DOMAIN_CACHE_TTL) {
+    domains = domainCache.domains;
+  } else {
+    domains = await db
+      .select()
+      .from(sendingDomains)
+      .where(eq(sendingDomains.isActive, true));
+    domainCache = { domains, fetchedAt: Date.now() };
+  }
 
   if (domains.length === 0) {
     return null;
   }
 
-  // Calculate capacity for each domain
   const domainsWithCapacity = domains.map((domain) => {
     const dailyLimit = calculateDailyLimit(domain.warmupStartDate || new Date());
     const remainingCapacity = dailyLimit - (domain.sentToday || 0);
@@ -157,7 +142,6 @@ export async function selectDomain(
       domain,
       dailyLimit,
       remainingCapacity,
-      // Check if signature matches
       matchesSignature: signatureName
         ? domain.fromName?.toLowerCase().includes(signatureName.toLowerCase()) ||
           domain.fromEmail?.toLowerCase().includes(signatureName.toLowerCase())
@@ -165,14 +149,12 @@ export async function selectDomain(
     };
   });
 
-  // Filter to domains with capacity
   const availableDomains = domainsWithCapacity.filter((d) => d.remainingCapacity > 0);
 
   if (availableDomains.length === 0) {
     return null;
   }
 
-  // Priority 1: Match signature
   if (signatureName) {
     const signatureMatch = availableDomains.find((d) => d.matchesSignature);
     if (signatureMatch) {
@@ -183,7 +165,6 @@ export async function selectDomain(
     }
   }
 
-  // Priority 2: Preferred domain
   if (preferredDomainId) {
     const preferred = availableDomains.find((d) => d.domain.id === preferredDomainId);
     if (preferred) {
@@ -194,7 +175,6 @@ export async function selectDomain(
     }
   }
 
-  // Priority 3: Domain with most capacity (round-robin effect)
   const sorted = availableDomains.sort((a, b) => b.remainingCapacity - a.remainingCapacity);
   return {
     domain: sorted[0].domain,
@@ -202,15 +182,10 @@ export async function selectDomain(
   };
 }
 
-/**
- * Extract signature name from email body
- * Looks for patterns like "— Name", "Best, Name", "Regards, Name"
- */
 function extractSignatureName(body: string): string | undefined {
-  // Common sign-off patterns
   const patterns = [
     /(?:—|--|Best|Regards|Cheers|Thanks|Warm regards|Kind regards|Best regards),?\s*\n?\s*([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)/i,
-    /\n([A-Z][a-z]+)\s*$/i, // Just a name at the end
+    /\n([A-Z][a-z]+)\s*$/i,
   ];
 
   for (const pattern of patterns) {
@@ -223,9 +198,6 @@ function extractSignatureName(body: string): string | undefined {
   return undefined;
 }
 
-/**
- * Send a single email via SMTP
- */
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
   const {
     to,
@@ -241,19 +213,15 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
   } = options;
 
   try {
-    // Auto-detect signature name if not provided
     const detectedSignature = signatureName || extractSignatureName(body);
 
-    // Select domain for warmup/capacity tracking only
     const domainResult = await selectDomain(detectedSignature, preferredDomain);
 
-    // Always use SMTP env vars for sender identity
     const sender = getSmtpSender();
 
     const fromAddress = `${sender.fromName} <${sender.fromEmail}>`;
     const htmlContent = htmlBody || body.replace(/\n/g, "<br>");
 
-    // Send via SMTP
     const transporter = getTransporter();
     const info = await transporter.sendMail({
       from: fromAddress,
@@ -264,7 +232,6 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
       replyTo: replyTo || sender.fromEmail,
     });
 
-    // Update domain sent count if we have a domain record
     if (domainResult) {
       await db
         .update(sendingDomains)
@@ -275,7 +242,6 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
         .where(eq(sendingDomains.id, domainResult.domain.id));
     }
 
-    // Record outbound message in inbox
     await db.insert(inboxMessages).values({
       leadId,
       sequenceId,
@@ -288,7 +254,6 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
       messageId: info.messageId,
     });
 
-    // Update sequence with sent timestamp
     const sentAtField = `email${emailNumber}SentAt` as keyof typeof emailSequences.$inferSelect;
     await db
       .update(emailSequences)
@@ -317,11 +282,6 @@ export async function sendEmail(options: SendEmailOptions): Promise<SendEmailRes
   }
 }
 
-/**
- * Send a reply email via SMTP (used by inbox reply route)
- *
- * Supports optional ICS calendar invite attachment for meeting scheduling.
- */
 export async function sendReply(options: {
   from: string;
   to: string;
@@ -347,7 +307,6 @@ export async function sendReply(options: {
     headers["References"] = options.references || options.inReplyTo;
   }
 
-  // Build mail options
   const mailOptions: Record<string, unknown> = {
     from: options.from,
     to: options.to,
@@ -356,7 +315,6 @@ export async function sendReply(options: {
     headers: Object.keys(headers).length > 0 ? headers : undefined,
   };
 
-  // Add ICS attachment if provided
   if (options.icsAttachment) {
     mailOptions.attachments = [
       {
@@ -367,7 +325,6 @@ export async function sendReply(options: {
     ];
   }
 
-  // Add ICS as alternative content type for inline calendar rendering
   if (options.icsAlternative) {
     mailOptions.alternatives = [
       {
@@ -382,9 +339,6 @@ export async function sendReply(options: {
   return { messageId: info.messageId };
 }
 
-/**
- * Schedule the next email in a sequence
- */
 export async function scheduleNextEmail(sequenceId: string): Promise<Date | null> {
   const [sequence] = await db
     .select()
@@ -399,7 +353,6 @@ export async function scheduleNextEmail(sequenceId: string): Promise<Date | null
   const nextEmail = currentEmail + 1;
 
   if (nextEmail > 5) {
-    // Sequence complete
     await db
       .update(emailSequences)
       .set({
@@ -411,7 +364,6 @@ export async function scheduleNextEmail(sequenceId: string): Promise<Date | null
     return null;
   }
 
-  // Calculate next send date
   const daysToWait = EMAIL_CADENCE[nextEmail as keyof typeof EMAIL_CADENCE] || 3;
   const nextSendDate = new Date();
   nextSendDate.setDate(nextSendDate.getDate() + daysToWait);
@@ -427,9 +379,6 @@ export async function scheduleNextEmail(sequenceId: string): Promise<Date | null
   return nextSendDate;
 }
 
-/**
- * Get domain stats for dashboard
- */
 export async function getDomainStats(): Promise<
   Array<{
     id: string;

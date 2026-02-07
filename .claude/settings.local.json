@@ -24,7 +24,8 @@
       "Bash(npx next build:*)",
       "Bash(del \"C:\\\\Users\\\\ayamu\\\\Downloads\\\\peach-ai-sdr\\\\vercel.json\")",
       "WebFetch(domain:imapflow.com)",
-      "WebFetch(domain:www.npmjs.com)"
+      "WebFetch(domain:www.npmjs.com)",
+      "Bash(ls -la \"C:\\\\Users\\\\ayamu\\\\Downloads\\\\peach-ai-sdr\\\\app\"\" | grep -E \"^d \")"
     ]
   }
 }

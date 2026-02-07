@@ -5,7 +5,6 @@ import { getAllPrompts } from "@/lib/prompts/get-prompts";
 import { getModel, getAIConfigSummary } from "@/lib/ai/provider";
 import type { Lead } from "@/lib/db/schema";
 
-// Schema for email sequence generation
 const EmailSequenceSchema = z.object({
   email1Subject: z.string().describe("Subject line for introduction email"),
   email1Body: z.string().describe("Body of introduction email, max 125 words"),
@@ -22,7 +21,6 @@ const EmailSequenceSchema = z.object({
 
 export type GeneratedEmailSequence = z.infer<typeof EmailSequenceSchema>;
 
-// Research data structure
 export interface LeadResearch {
   summary: string;
   personInsights: {
@@ -43,9 +41,6 @@ export interface LeadResearch {
   tertiaryAngle: string;
 }
 
-/**
- * Build system prompt with custom or default prompts
- */
 async function buildSystemPrompt(): Promise<string> {
   const { skill, overview, angles } = await getAllPrompts();
 
@@ -138,7 +133,6 @@ Generate the complete 5-email sequence following the SKILL guidelines exactly.`,
   return object;
 }
 
-// Schema for angle selection
 const AngleSelectionSchema = z.object({
   primaryAngle: z.string().describe("Best matching angle for Email 2"),
   secondaryAngle: z.string().describe("Second best angle for Email 3"),

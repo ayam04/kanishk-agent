@@ -5,9 +5,8 @@ import { generateEmailSequence, selectAngles } from "@/lib/ai/generate-emails";
 import { researchLead } from "@/lib/ai/research-lead";
 import { chunk, sleep } from "@/lib/utils";
 
-const BATCH_SIZE = 10; // Process 10 leads at a time for quality
+const BATCH_SIZE = 10;
 
-// POST /api/sequences/generate - Generate email sequences for selected leads
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -20,7 +19,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Fetch all leads
     const leadsToProcess = await db
       .select()
       .from(leads)
@@ -34,14 +32,11 @@ export async function POST(request: NextRequest) {
     const batches = chunk(leadsToProcess, BATCH_SIZE);
 
     for (const batch of batches) {
-      // Process each lead in the batch
       const batchResults = await Promise.all(
         batch.map(async (lead) => {
           try {
-            // 1. Research the lead
             const research = await researchLead(lead);
 
-            // 2. Update lead with research
             await db
               .update(leads)
               .set({
@@ -53,10 +48,8 @@ export async function POST(request: NextRequest) {
               })
               .where(eq(leads.id, lead.id));
 
-            // 3. Generate email sequence
             const emails = await generateEmailSequence(lead, research);
 
-            // 4. Save sequence to database
             await db.insert(emailSequences).values({
               leadId: lead.id,
               primaryAngle: research.primaryAngle,
@@ -75,7 +68,6 @@ export async function POST(request: NextRequest) {
               status: "pending_review",
             });
 
-            // 5. Update lead status
             await db
               .update(leads)
               .set({
@@ -98,7 +90,6 @@ export async function POST(request: NextRequest) {
 
       results.push(...batchResults);
 
-      // Brief pause between batches to avoid rate limits
       if (batches.indexOf(batch) < batches.length - 1) {
         await sleep(2000);
       }

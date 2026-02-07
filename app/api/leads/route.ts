@@ -1,30 +1,41 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, leads, emailHistory, type NewLead } from "@/lib/db";
-import { eq, desc, inArray } from "drizzle-orm";
+import { eq, desc, inArray, and, sql, type SQL } from "drizzle-orm";
 
-// GET /api/leads - List all leads
 export async function GET(request: NextRequest) {
   try {
     const searchParams = request.nextUrl.searchParams;
     const status = searchParams.get("status");
+    const limit = Math.min(parseInt(searchParams.get("limit") || "100", 10), 500);
+    const offset = parseInt(searchParams.get("offset") || "0", 10);
 
-    let allLeads;
-
-    // Filter by status if provided
+    const conditions: SQL[] = [];
     if (status) {
-      allLeads = await db
-        .select()
-        .from(leads)
-        .where(eq(leads.status, status as any))
-        .orderBy(desc(leads.createdAt));
-    } else {
-      allLeads = await db
-        .select()
-        .from(leads)
-        .orderBy(desc(leads.createdAt));
+      conditions.push(eq(leads.status, status as any));
     }
 
-    return NextResponse.json({ leads: allLeads });
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [allLeads, countResult] = await Promise.all([
+      db
+        .select()
+        .from(leads)
+        .where(whereClause)
+        .orderBy(desc(leads.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(leads)
+        .where(whereClause),
+    ]);
+
+    return NextResponse.json({
+      leads: allLeads,
+      total: countResult[0]?.count ?? 0,
+      limit,
+      offset,
+    });
   } catch (error) {
     console.error("Error fetching leads:", error);
     return NextResponse.json(
@@ -34,7 +45,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-// POST /api/leads - Create a new lead
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -75,7 +85,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-// DELETE /api/leads - Bulk delete leads
 export async function DELETE(request: NextRequest) {
   try {
     const body = await request.json();
@@ -88,7 +97,6 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Get emails of leads being deleted (for email_history cleanup)
     const leadsToDelete = await db
       .select({ email: leads.email })
       .from(leads)
@@ -96,13 +104,11 @@ export async function DELETE(request: NextRequest) {
 
     const emails = leadsToDelete.map((l) => l.email.toLowerCase());
 
-    // Delete the leads (cascades to sequences, messages, meetings, etc.)
     const deleted = await db
       .delete(leads)
       .where(inArray(leads.id, ids))
       .returning({ id: leads.id });
 
-    // Also remove from email_history so the email isn't flagged as duplicate in future searches
     if (emails.length > 0) {
       await db
         .delete(emailHistory)
@@ -122,7 +128,6 @@ export async function DELETE(request: NextRequest) {
   }
 }
 
-// PATCH /api/leads - Bulk update leads
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();

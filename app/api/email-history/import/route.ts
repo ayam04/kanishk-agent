@@ -3,17 +3,6 @@ import { db, emailHistory } from "@/lib/db";
 import { sql } from "drizzle-orm";
 import { parseCSVContent, autoDetectMappings } from "@/lib/utils/csv-parser";
 
-/**
- * POST /api/email-history/import
- *
- * Import past email history from CSV to prevent re-contacting people
- *
- * Expected CSV columns (flexible - will auto-detect):
- * - email (required)
- * - name / first_name / last_name (optional)
- * - job_title / title (optional)
- * - school_name / company (optional)
- */
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
@@ -26,7 +15,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Read file content
     const filename = file.name;
     let content: string | ArrayBuffer;
 
@@ -36,7 +24,6 @@ export async function POST(request: NextRequest) {
       content = await file.arrayBuffer();
     }
 
-    // Parse CSV
     const parsed = parseCSVContent(content, filename);
 
     if (parsed.rows.length === 0) {
@@ -46,7 +33,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find email column
     const emailColumn = parsed.headers.find(h =>
       h.toLowerCase().includes("email") || h.toLowerCase() === "e-mail"
     );
@@ -58,7 +44,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Find other columns
     const nameColumn = parsed.headers.find(h =>
       h.toLowerCase() === "name" || h.toLowerCase() === "full_name" || h.toLowerCase() === "fullname"
     );
@@ -75,7 +60,6 @@ export async function POST(request: NextRequest) {
       h.toLowerCase().includes("school") || h.toLowerCase().includes("company") || h.toLowerCase().includes("organization")
     );
 
-    // Transform rows
     const entries = parsed.rows
       .map(row => {
         const email = row[emailColumn]?.toString().trim().toLowerCase();
@@ -85,7 +69,6 @@ export async function POST(request: NextRequest) {
         let lastName = lastNameColumn ? row[lastNameColumn]?.toString().trim() : undefined;
         let fullName = nameColumn ? row[nameColumn]?.toString().trim() : undefined;
 
-        // If we have full name but not first/last, split it
         if (fullName && !firstName && !lastName) {
           const parts = fullName.split(/\s+/);
           firstName = parts[0];
@@ -114,7 +97,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Batch insert (ignore duplicates)
     const BATCH_SIZE = 100;
     let imported = 0;
     let skipped = 0;
@@ -126,7 +108,6 @@ export async function POST(request: NextRequest) {
         imported += result.length;
         skipped += batch.length - result.length;
       } catch (e) {
-        // Log but continue
         console.error("[Email History Import] Batch error:", e);
         skipped += batch.length;
       }
@@ -151,11 +132,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * GET /api/email-history/import
- *
- * Get count of emails in history
- */
 export async function GET() {
   try {
     const result = await db

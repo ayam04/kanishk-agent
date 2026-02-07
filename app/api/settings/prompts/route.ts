@@ -3,7 +3,6 @@ import { writeFile, readFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
 
-// Store custom prompts in a JSON file (could also use database)
 const PROMPTS_FILE = join(process.cwd(), "data", "custom-prompts.json");
 
 interface CustomPrompts {
@@ -13,10 +12,6 @@ interface CustomPrompts {
   updatedAt?: string;
 }
 
-/**
- * GET /api/settings/prompts
- * Get custom prompts (returns empty if using defaults)
- */
 export async function GET() {
   try {
     if (!existsSync(PROMPTS_FILE)) {
@@ -33,16 +28,11 @@ export async function GET() {
   }
 }
 
-/**
- * POST /api/settings/prompts
- * Save custom prompts
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { skill, overview, angles } = body;
 
-    // Ensure data directory exists
     const dataDir = join(process.cwd(), "data");
     if (!existsSync(dataDir)) {
       await mkdir(dataDir, { recursive: true });

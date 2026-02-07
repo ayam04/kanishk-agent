@@ -2,12 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, leads } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
-/**
- * POST /api/notion/import-leads
- *
- * Import leads from Notion CRM database
- * Reads contacts from the configured Notion CRM database and imports them as leads
- */
 export async function POST(request: NextRequest) {
   try {
     const notionApiKey = process.env.NOTION_API_KEY;
@@ -27,7 +21,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Query Notion database
     const response = await fetch(`https://api.notion.com/v1/databases/${crmDbId}/query`, {
       method: "POST",
       headers: {
@@ -54,21 +47,17 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Notion Import] Found ${notionContacts.length} contacts in Notion CRM`);
 
-    // Get existing emails to avoid duplicates
     const existingLeads = await db.select({ email: leads.email }).from(leads);
     const existingEmails = new Set(existingLeads.map(l => l.email.toLowerCase()));
 
-    let imported = 0;
     let skipped = 0;
+    const leadsToInsert: Array<typeof leads.$inferInsert> = [];
 
     for (const contact of notionContacts) {
       try {
         const properties = contact.properties || {};
 
-        // Extract fields from Notion properties
-        // Common property names for CRM databases
         const getName = () => {
-          // Try different common property names
           for (const key of ["Name", "Contact Name", "Full Name", "name"]) {
             if (properties[key]?.title?.[0]?.plain_text) {
               return properties[key].title[0].plain_text;
@@ -105,8 +94,6 @@ export async function POST(request: NextRequest) {
         const getCompany = () => {
           for (const key of ["Company", "School", "Organization", "company", "school"]) {
             if (properties[key]?.relation?.[0]) {
-              // It's a relation - we'd need to fetch the related page
-              // For now, skip and let user fill in manually
               return null;
             }
             if (properties[key]?.select?.name) {
@@ -128,41 +115,37 @@ export async function POST(request: NextRequest) {
           continue;
         }
 
-        // Check for duplicate
         if (existingEmails.has(email.toLowerCase())) {
           console.log(`[Notion Import] Skipping duplicate: ${email}`);
           skipped++;
           continue;
         }
 
-        // Split name into first and last
         const nameParts = name.trim().split(/\s+/);
-        const firstName = nameParts[0] || "";
-        const lastName = nameParts.slice(1).join(" ") || "";
 
         const role = getRole();
         const company = getCompany();
 
-        // Insert lead
-        await db.insert(leads).values({
-          firstName,
-          lastName,
+        leadsToInsert.push({
+          firstName: nameParts[0] || "",
+          lastName: nameParts.slice(1).join(" ") || "",
           email: email.toLowerCase(),
           jobTitle: role || "Unknown",
           schoolName: company || "Unknown",
           status: "new",
         });
-
         existingEmails.add(email.toLowerCase());
-        imported++;
-
-        console.log(`[Notion Import] Imported: ${firstName} ${lastName} (${email})`);
 
       } catch (err) {
-        console.error(`[Notion Import] Error importing contact:`, err);
+        console.error(`[Notion Import] Error processing contact:`, err);
         skipped++;
       }
     }
+
+    if (leadsToInsert.length > 0) {
+      await db.insert(leads).values(leadsToInsert).onConflictDoNothing();
+    }
+    const imported = leadsToInsert.length;
 
     console.log(`[Notion Import] Complete - Imported: ${imported}, Skipped: ${skipped}`);
 

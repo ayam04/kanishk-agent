@@ -30,7 +30,6 @@ export interface SearchResult {
   website: string | null;
   reason: string;
   confidence: number;
-  // Transformed fields
   firstName: string;
   lastName: string;
   jobTitle: string;
@@ -59,7 +58,7 @@ export function SearchResults({
   onImport,
 }: SearchResultsProps) {
   const [selectedIds, setSelectedIds] = useState<Set<number>>(
-    new Set(results.map((_, i) => i)) // Select all by default
+    new Set(results.map((_, i) => i))
   );
   const [importing, setImporting] = useState(false);
   const [importComplete, setImportComplete] = useState(false);
@@ -139,7 +138,6 @@ export function SearchResults({
           </div>
         ) : (
           <>
-            {/* Stats */}
             <div className="flex gap-4 text-sm">
               <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-full">
                 <User className="h-4 w-4 text-gray-500" />
@@ -157,9 +155,7 @@ export function SearchResults({
               )}
             </div>
 
-            {/* Results List */}
             <div className="flex-1 overflow-y-auto border rounded-lg divide-y">
-              {/* Select All Header */}
               <div className="flex items-center gap-3 p-3 bg-gray-50 sticky top-0">
                 <input
                   type="checkbox"
@@ -201,7 +197,6 @@ export function SearchResults({
                           <p className="text-sm text-gray-600">{result.title}</p>
                         </div>
 
-                        {/* Contact Info */}
                         <div className="text-right text-sm">
                           {result.email ? (
                             <div className="flex items-center gap-1 text-green-600">
@@ -223,7 +218,6 @@ export function SearchResults({
                         </div>
                       </div>
 
-                      {/* School Info */}
                       <div className="mt-2 flex items-center gap-4 text-sm text-gray-500">
                         <div className="flex items-center gap-1">
                           <Building2 className="h-3 w-3" />
@@ -247,7 +241,6 @@ export function SearchResults({
                         )}
                       </div>
 
-                      {/* Selection Reason */}
                       <p className="mt-2 text-sm text-gray-600 line-clamp-2">
                         {result.reason}
                       </p>
@@ -257,7 +250,6 @@ export function SearchResults({
               ))}
             </div>
 
-            {/* Actions */}
             <div className="flex justify-between items-center pt-2">
               <p className="text-sm text-gray-500">
                 {leadsWithoutEmail > 0 && (

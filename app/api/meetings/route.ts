@@ -2,16 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, meetings, leads } from "@/lib/db";
 import { eq, desc, and, sql, SQL } from "drizzle-orm";
 
-/**
- * GET /api/meetings
- *
- * Get all meetings with optional filters
- *
- * Query params:
- * - status: "all" | "scheduled" | "completed" | "canceled" | "no_show"
- * - leadId: filter by specific lead
- * - limit: max meetings to return (default 50)
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -19,7 +9,6 @@ export async function GET(request: NextRequest) {
     const leadId = searchParams.get("leadId");
     const limit = parseInt(searchParams.get("limit") || "50", 10);
 
-    // Build where conditions
     const conditions: SQL[] = [];
 
     if (status && status !== "all") {
@@ -30,7 +19,6 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(meetings.leadId, leadId));
     }
 
-    // Execute query and stats in parallel
     const [result, statsResult] = await Promise.all([
       db
         .select({
@@ -91,11 +79,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * PUT /api/meetings
- *
- * Update a meeting (status, notes, outcome)
- */
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
@@ -108,7 +91,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Build update object
     const updateData: Record<string, unknown> = {
       updatedAt: new Date(),
     };
@@ -125,7 +107,6 @@ export async function PUT(request: NextRequest) {
       updateData.outcome = outcome;
     }
 
-    // Update meeting
     const [updated] = await db
       .update(meetings)
       .set(updateData)
@@ -139,7 +120,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // If marked as completed or won, optionally update lead status
     if (status === "completed") {
       await db
         .update(leads)
@@ -157,11 +137,6 @@ export async function PUT(request: NextRequest) {
   }
 }
 
-/**
- * DELETE /api/meetings
- *
- * Cancel a meeting (sets status to canceled)
- */
 export async function DELETE(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -174,7 +149,6 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Update status to canceled instead of deleting
     const [canceled] = await db
       .update(meetings)
       .set({ status: "canceled", updatedAt: new Date() })
@@ -188,7 +162,6 @@ export async function DELETE(request: NextRequest) {
       );
     }
 
-    // Update lead status back to replied
     await db
       .update(leads)
       .set({ status: "replied", updatedAt: new Date() })

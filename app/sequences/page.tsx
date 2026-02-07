@@ -81,16 +81,13 @@ export default function SequencesPage() {
   const [selectedSequence, setSelectedSequence] = useState<Sequence | null>(null);
   const [isApproving, setIsApproving] = useState<string | null>(null);
 
-  // Selection state for bulk actions
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkApproving, setIsBulkApproving] = useState(false);
 
-  // Sending state
   const [isSending, setIsSending] = useState(false);
   const [sendingStatus, setSendingStatus] = useState<string | null>(null);
   const [sendingError, setSendingError] = useState<string | null>(null);
 
-  // Delete state
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
@@ -116,7 +113,6 @@ export default function SequencesPage() {
         method: "POST",
       });
       if (response.ok) {
-        // Update local state
         setSequences(sequences.map(s =>
           s.id === sequenceId ? { ...s, status: "approved" } : s
         ));
@@ -129,7 +125,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Bulk approve selected sequences
   const handleBulkApprove = async () => {
     if (selectedIds.size === 0) return;
 
@@ -143,7 +138,6 @@ export default function SequencesPage() {
 
       if (response.ok) {
         const data = await response.json();
-        // Update local state
         setSequences(sequences.map(s =>
           selectedIds.has(s.id) ? { ...s, status: "approved" } : s
         ));
@@ -156,7 +150,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Approve all pending sequences
   const handleApproveAll = async () => {
     setIsBulkApproving(true);
     try {
@@ -167,7 +160,6 @@ export default function SequencesPage() {
       });
 
       if (response.ok) {
-        // Refresh to get updated statuses
         await fetchSequences();
         setSelectedIds(new Set());
       }
@@ -178,7 +170,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Start sending approved sequences
   const handleStartApproved = async () => {
     const approvedSequences = sequences.filter(s => s.status === "approved");
     if (approvedSequences.length === 0) return;
@@ -202,7 +193,6 @@ export default function SequencesPage() {
         throw new Error(data.error || "Failed to send emails");
       }
 
-      // Show results
       const successCount = data.results?.filter((r: { success: boolean }) => r.success).length || 0;
       const failCount = data.results?.filter((r: { success: boolean }) => !r.success).length || 0;
 
@@ -217,7 +207,6 @@ export default function SequencesPage() {
       setSendingStatus(`Successfully sent ${successCount} email(s)`);
       await fetchSequences();
 
-      // Clear status after a few seconds
       setTimeout(() => {
         setSendingStatus(null);
         setSendingError(null);
@@ -232,7 +221,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Start a single sequence
   const handleStartSingle = async (sequenceId: string) => {
     setIsSending(true);
     setSendingStatus("Sending email...");
@@ -274,7 +262,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Selection handlers
   const toggleSelection = (id: string) => {
     setSelectedIds(prev => {
       const next = new Set(prev);
@@ -310,7 +297,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Bulk delete sequences
   const handleDeleteSelected = async () => {
     if (selectedIds.size === 0) return;
 
@@ -339,7 +325,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Delete a single sequence
   const handleDeleteSequence = async (id: string) => {
     try {
       const response = await fetch("/api/sequences", {
@@ -360,7 +345,6 @@ export default function SequencesPage() {
     }
   };
 
-  // Calculate stats
   const stats = {
     pending_review: sequences.filter(s => s.status === "pending_review" || s.status === "draft").length,
     approved: sequences.filter(s => s.status === "approved").length,
@@ -378,7 +362,6 @@ export default function SequencesPage() {
 
   return (
     <div className="p-8">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Email Sequences</h1>
@@ -387,7 +370,6 @@ export default function SequencesPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          {/* Bulk Approve Actions */}
           {stats.pending_review > 0 && (
             <>
               <Button
@@ -472,7 +454,6 @@ export default function SequencesPage() {
         </div>
       </div>
 
-      {/* Sending Status/Error */}
       {(sendingStatus || sendingError) && (
         <div className={`border rounded-lg p-4 mb-6 flex items-center gap-3 ${
           sendingError
@@ -499,7 +480,6 @@ export default function SequencesPage() {
         </div>
       )}
 
-      {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         {[
           { label: "Pending Review", count: stats.pending_review, color: "text-yellow-600" },
@@ -514,7 +494,6 @@ export default function SequencesPage() {
         ))}
       </div>
 
-      {/* Sequences List */}
       <div className="bg-white rounded-xl border shadow-sm">
         {sequences.length === 0 ? (
           <div className="p-12 text-center">
@@ -533,7 +512,6 @@ export default function SequencesPage() {
           </div>
         ) : (
           <div className="divide-y">
-            {/* Select All Header for Pending */}
             {pendingSequences.length > 0 && (
               <div className="p-3 bg-yellow-50 border-b border-yellow-100 flex items-center gap-3">
                 <button
@@ -562,7 +540,6 @@ export default function SequencesPage() {
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-4">
-                      {/* Checkbox for selection */}
                       <button
                         onClick={() => toggleSelection(sequence.id)}
                         className="text-gray-400 hover:text-gray-600"
@@ -591,7 +568,6 @@ export default function SequencesPage() {
                     </div>
 
                     <div className="flex items-center gap-4">
-                      {/* Progress */}
                       <div className="flex items-center gap-2">
                         <div className="flex gap-1">
                           {[1, 2, 3, 4, 5].map((email) => (
@@ -610,7 +586,6 @@ export default function SequencesPage() {
                         </span>
                       </div>
 
-                      {/* Status */}
                       <span
                         className={`px-2 py-1 text-xs font-medium rounded-full ${
                           statusColors[sequence.status] || statusColors.draft
@@ -619,7 +594,6 @@ export default function SequencesPage() {
                         {sequence.status?.replace("_", " ") || "draft"}
                       </span>
 
-                      {/* Actions */}
                       <div className="flex items-center gap-1">
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -715,7 +689,6 @@ export default function SequencesPage() {
                     </div>
                   </div>
 
-                  {/* Email preview */}
                   <div className="mt-3 pl-20">
                     <p className="text-sm text-gray-600">
                       <span className="font-medium">Subject:</span>{" "}
@@ -734,7 +707,6 @@ export default function SequencesPage() {
         )}
       </div>
 
-      {/* Email Preview Modal */}
       <Dialog open={!!selectedSequence} onOpenChange={(open) => !open && setSelectedSequence(null)}>
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>

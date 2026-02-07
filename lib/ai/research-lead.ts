@@ -3,9 +3,6 @@ import type { Lead } from "@/lib/db/schema";
 import type { LeadResearch } from "./generate-emails";
 import { getModel, getAIConfigSummary } from "@/lib/ai/provider";
 
-// This would integrate with Exa.ai for real web search
-// For now, using Claude to synthesize research based on available data
-
 export async function researchLead(lead: Lead): Promise<LeadResearch> {
   console.log(`[Lead Research] Using: ${getAIConfigSummary()}`);
 
@@ -51,8 +48,6 @@ Provide a comprehensive research summary including:
 4. Recommended value proposition angles based on their profile`,
   });
 
-  // Parse the research text into structured format
-  // In production, this would use structured output
   const research: LeadResearch = {
     summary: text,
     personInsights: {
@@ -99,7 +94,6 @@ function inferTopicsFromRole(jobTitle: string): string[] {
 function selectPrimaryAngle(lead: Lead): string {
   const titleLower = lead.jobTitle.toLowerCase();
 
-  // High-value roles get personalisation angle
   if (
     titleLower.includes("principal") ||
     titleLower.includes("head") ||
@@ -108,12 +102,10 @@ function selectPrimaryAngle(lead: Lead): string {
     return "Hyper-Personalisation";
   }
 
-  // CEOs/Trustees get insights angle
   if (titleLower.includes("ceo") || titleLower.includes("trustee")) {
     return "Learning Insights";
   }
 
-  // Default to authentic assessment
   return "Authentic Assessment";
 }
 
@@ -145,7 +137,6 @@ function selectTertiaryAngle(lead: Lead): string {
   return "Pedagogy";
 }
 
-// Exa.ai integration (to be implemented)
 export async function searchWithExa(query: string): Promise<any[]> {
   const EXA_API_KEY = process.env.EXA_API_KEY;
 
@@ -184,13 +175,12 @@ export async function searchWithExa(query: string): Promise<any[]> {
   }
 }
 
-// Hunter.io email verification (to be implemented)
 export async function verifyEmail(email: string): Promise<boolean> {
   const HUNTER_API_KEY = process.env.HUNTER_API_KEY;
 
   if (!HUNTER_API_KEY) {
     console.warn("HUNTER_API_KEY not set, skipping email verification");
-    return true; // Assume valid if we can't verify
+    return true;
   }
 
   try {
@@ -208,6 +198,6 @@ export async function verifyEmail(email: string): Promise<boolean> {
     return data.data?.status === "valid" || data.data?.status === "accept_all";
   } catch (error) {
     console.error("Email verification failed:", error);
-    return true; // Assume valid on error
+    return true;
   }
 }

@@ -33,7 +33,6 @@ export default function NotionSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // Form state for Notion configuration
   const [config, setConfig] = useState({
     notionApiKey: "",
     notionCrmDbId: "",
@@ -41,7 +40,6 @@ export default function NotionSettingsPage() {
     notionCompanyDbId: "",
   });
 
-  // Load saved settings
   useEffect(() => {
     const loadSettings = async () => {
       try {
@@ -106,7 +104,6 @@ export default function NotionSettingsPage() {
 
       if (response.ok) {
         setSaved(true);
-        // Re-check connection after saving
         setTimeout(() => checkConnection(), 500);
         setTimeout(() => setSaved(false), 3000);
       }
@@ -123,7 +120,6 @@ export default function NotionSettingsPage() {
 
   return (
     <div className="p-6 max-w-4xl mx-auto">
-      {/* Header */}
       <div className="mb-8">
         <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-3">
           <Database className="h-7 w-7" />
@@ -134,7 +130,6 @@ export default function NotionSettingsPage() {
         </p>
       </div>
 
-      {/* Connection Status */}
       <div className="bg-white rounded-lg border p-6 mb-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-semibold text-gray-900">Connection Status</h2>
@@ -160,7 +155,6 @@ export default function NotionSettingsPage() {
           </div>
         ) : status ? (
           <div className="space-y-4">
-            {/* Overall Status */}
             <div
               className={`flex items-center gap-2 p-3 rounded-lg ${
                 status.connected ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"
@@ -176,7 +170,6 @@ export default function NotionSettingsPage() {
               </span>
             </div>
 
-            {/* Database Status */}
             {status.connected && (
               <div className="grid grid-cols-3 gap-4">
                 {Object.entries(status.databases).map(([db, connected]) => (
@@ -208,7 +201,6 @@ export default function NotionSettingsPage() {
         ) : null}
       </div>
 
-      {/* Configuration Form */}
       <div className="bg-white rounded-lg border p-6 mb-6">
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -230,7 +222,6 @@ export default function NotionSettingsPage() {
         </div>
 
         <div className="space-y-4">
-          {/* API Key */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Notion API Key (Integration Secret)
@@ -254,7 +245,6 @@ export default function NotionSettingsPage() {
             </p>
           </div>
 
-          {/* CRM DB ID */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               CRM Database ID
@@ -269,7 +259,6 @@ export default function NotionSettingsPage() {
             </p>
           </div>
 
-          {/* Tasks DB ID */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Tasks Database ID
@@ -284,7 +273,6 @@ export default function NotionSettingsPage() {
             </p>
           </div>
 
-          {/* Company/Schools DB ID */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Company/Schools Database ID
@@ -300,7 +288,6 @@ export default function NotionSettingsPage() {
           </div>
         </div>
 
-        {/* Help text */}
         <div className="mt-6 p-4 bg-blue-50 rounded-lg">
           <h3 className="text-sm font-medium text-blue-900 mb-2">How to find Database IDs</h3>
           <p className="text-sm text-blue-700">
@@ -315,7 +302,6 @@ export default function NotionSettingsPage() {
         </div>
       </div>
 
-      {/* What Gets Synced */}
       <div className="bg-white rounded-lg border p-6">
         <h2 className="font-semibold text-gray-900 mb-4">What Gets Synced</h2>
         <p className="text-sm text-gray-500 mb-4">

@@ -1,21 +1,3 @@
-/**
- * AI Provider Configuration
- *
- * Configure via environment variables:
- *
- * AI_PROVIDER - Choose your AI provider:
- *   - "anthropic" (default) - Uses Claude (requires ANTHROPIC_API_KEY)
- *   - "openai" - Uses GPT-4 (requires OPENAI_API_KEY)
- *   - "google" - Uses Gemini (requires GOOGLE_GENERATIVE_AI_API_KEY)
- *
- * AI_MODEL - Override the default model (optional):
- *   - Anthropic: "claude-sonnet-4-20250514", "claude-opus-4-20250514", "claude-haiku-3-20240307"
- *   - OpenAI: "gpt-4o", "gpt-4o-mini", "gpt-4-turbo", "o1", "o1-mini"
- *   - Google: "gemini-1.5-pro", "gemini-1.5-flash", "gemini-2.0-flash"
- *
- * AI_MODEL_FAST - Override the fast model for quick tasks (optional)
- */
-
 import { anthropic } from "@ai-sdk/anthropic";
 import { openai } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
@@ -23,7 +5,6 @@ import type { LanguageModel } from "ai";
 
 export type AIProvider = "anthropic" | "openai" | "google";
 
-// Get the configured provider from environment
 export function getAIProvider(): AIProvider {
   const provider = process.env.AI_PROVIDER?.toLowerCase() || "anthropic";
 
@@ -35,7 +16,6 @@ export function getAIProvider(): AIProvider {
   return "anthropic";
 }
 
-// Default model mappings for each provider
 const DEFAULT_MODELS = {
   anthropic: {
     default: "claude-sonnet-4-20250514",
@@ -51,14 +31,9 @@ const DEFAULT_MODELS = {
   },
 } as const;
 
-/**
- * Get the model name for the current provider
- * Uses AI_MODEL env var if set, otherwise uses default for the provider
- */
 export function getModelName(speed: "default" | "fast" = "default"): string {
   const provider = getAIProvider();
 
-  // Check for environment variable override
   if (speed === "default" && process.env.AI_MODEL) {
     return process.env.AI_MODEL;
   }
@@ -66,14 +41,9 @@ export function getModelName(speed: "default" | "fast" = "default"): string {
     return process.env.AI_MODEL_FAST;
   }
 
-  // Use default for provider
   return DEFAULT_MODELS[provider][speed];
 }
 
-/**
- * Get the AI model for the current provider
- * @param speed - "default" for best quality, "fast" for speed/cost optimization
- */
 export function getModel(speed: "default" | "fast" = "default"): LanguageModel {
   const provider = getAIProvider();
   const modelName = getModelName(speed);
@@ -90,9 +60,6 @@ export function getModel(speed: "default" | "fast" = "default"): LanguageModel {
   }
 }
 
-/**
- * Get provider display name for logging
- */
 export function getProviderName(): string {
   const provider = getAIProvider();
   const names = {
@@ -103,9 +70,6 @@ export function getProviderName(): string {
   return names[provider];
 }
 
-/**
- * Check if the required API key is configured for the current provider
- */
 export function isProviderConfigured(): boolean {
   const provider = getAIProvider();
 
@@ -124,9 +88,6 @@ export function isProviderConfigured(): boolean {
   }
 }
 
-/**
- * Get the required environment variable name for the current provider
- */
 export function getRequiredEnvVar(): string {
   const provider = getAIProvider();
 
@@ -142,9 +103,6 @@ export function getRequiredEnvVar(): string {
   }
 }
 
-/**
- * Get a summary of current AI configuration for logging
- */
 export function getAIConfigSummary(): string {
   const provider = getProviderName();
   const model = getModelName("default");

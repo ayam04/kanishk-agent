@@ -103,7 +103,6 @@ export default function MeetingsPage() {
     quickFacts: false,
   });
 
-  // Fetch meetings
   const fetchMeetings = async () => {
     try {
       setLoading(true);
@@ -130,7 +129,6 @@ export default function MeetingsPage() {
     fetchMeetings();
   }, [filter]);
 
-  // When meeting is selected, populate notes/outcome
   useEffect(() => {
     if (selectedMeeting) {
       setNotes(selectedMeeting.notes || "");
@@ -138,7 +136,6 @@ export default function MeetingsPage() {
     }
   }, [selectedMeeting]);
 
-  // Update meeting status
   const updateMeetingStatus = async (status: string) => {
     if (!selectedMeeting) return;
 
@@ -156,7 +153,6 @@ export default function MeetingsPage() {
       });
 
       if (response.ok) {
-        // Update local state
         setMeetings((prev) =>
           prev.map((m) =>
             m.id === selectedMeeting.id ? { ...m, status: status as Meeting["status"], notes, outcome } : m
@@ -166,7 +162,7 @@ export default function MeetingsPage() {
           prev ? { ...prev, status: status as Meeting["status"], notes, outcome } : null
         );
         toast({ title: "Meeting status updated" });
-        fetchMeetings(); // Refresh stats
+        fetchMeetings();
       }
     } catch (error) {
       toast({ title: "Failed to update meeting", variant: "destructive" });
@@ -175,7 +171,6 @@ export default function MeetingsPage() {
     }
   };
 
-  // Save notes
   const saveNotes = async () => {
     if (!selectedMeeting) return;
 
@@ -209,7 +204,6 @@ export default function MeetingsPage() {
     }
   };
 
-  // Cancel meeting
   const cancelMeeting = async () => {
     if (!selectedMeeting) return;
 
@@ -238,7 +232,6 @@ export default function MeetingsPage() {
     }
   };
 
-  // Regenerate meeting prep
   const regeneratePrep = async () => {
     if (!selectedMeeting) return;
 
@@ -256,7 +249,6 @@ export default function MeetingsPage() {
 
       if (response.ok) {
         const data = await response.json();
-        // Update local state with new prep
         setMeetings((prev) =>
           prev.map((m) =>
             m.id === selectedMeeting.id ? { ...m, prepDocument: data.prep } : m
@@ -290,9 +282,7 @@ export default function MeetingsPage() {
 
   return (
     <div className="flex h-[calc(100vh-2rem)]">
-      {/* Meeting List */}
       <div className="w-96 border-r bg-white flex flex-col">
-        {/* Header */}
         <div className="p-4 border-b">
           <div className="flex items-center justify-between">
             <div>
@@ -312,7 +302,6 @@ export default function MeetingsPage() {
           </div>
         </div>
 
-        {/* Stats */}
         <div className="p-3 border-b grid grid-cols-4 gap-2">
           <div className="text-center p-2 bg-blue-50 rounded-lg">
             <p className="text-lg font-semibold text-blue-700">{stats.scheduled}</p>
@@ -332,7 +321,6 @@ export default function MeetingsPage() {
           </div>
         </div>
 
-        {/* Filters */}
         <div className="p-3 border-b flex gap-2 flex-wrap">
           {(["all", "scheduled", "completed", "canceled", "no_show"] as const).map((f) => (
             <button
@@ -349,7 +337,6 @@ export default function MeetingsPage() {
           ))}
         </div>
 
-        {/* Meeting List */}
         <div className="flex-1 overflow-auto">
           {loading ? (
             <div className="p-8 text-center">
@@ -420,11 +407,9 @@ export default function MeetingsPage() {
         </div>
       </div>
 
-      {/* Meeting Detail */}
       <div className="flex-1 bg-gray-50 flex flex-col overflow-hidden">
         {selectedMeeting ? (
           <>
-            {/* Meeting Header */}
             <div className="bg-white border-b p-4 flex-shrink-0">
               <div className="flex items-center justify-between">
                 <div>
@@ -458,9 +443,7 @@ export default function MeetingsPage() {
               </div>
             </div>
 
-            {/* Meeting Content */}
             <div className="flex-1 overflow-auto p-6">
-              {/* Meeting Time */}
               <div className="bg-white rounded-lg border p-4 mb-4 max-w-3xl">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 bg-blue-50 rounded-lg flex items-center justify-center">
@@ -481,7 +464,6 @@ export default function MeetingsPage() {
                 </div>
               </div>
 
-              {/* Contact Info */}
               <div className="bg-white rounded-lg border p-4 mb-4 max-w-3xl">
                 <h3 className="font-medium text-gray-900 mb-3">Contact Information</h3>
                 <div className="space-y-2">
@@ -505,7 +487,6 @@ export default function MeetingsPage() {
                 </div>
               </div>
 
-              {/* Meeting Prep Document */}
               {selectedMeeting.prepDocument ? (
                 <div className="bg-purple-50 rounded-lg border border-purple-200 p-4 mb-4 max-w-3xl">
                   <div className="flex items-center justify-between mb-4">
@@ -531,7 +512,6 @@ export default function MeetingsPage() {
                     </Button>
                   </div>
 
-                  {/* Prospect Summary */}
                   <div className="mb-4">
                     <button
                       onClick={() => toggleSection("summary")}
@@ -553,7 +533,6 @@ export default function MeetingsPage() {
                     )}
                   </div>
 
-                  {/* Talking Points */}
                   <div className="mb-4">
                     <button
                       onClick={() => toggleSection("talkingPoints")}
@@ -582,7 +561,6 @@ export default function MeetingsPage() {
                     )}
                   </div>
 
-                  {/* Objections */}
                   <div className="mb-4">
                     <button
                       onClick={() => toggleSection("objections")}
@@ -614,7 +592,6 @@ export default function MeetingsPage() {
                     )}
                   </div>
 
-                  {/* Quick Facts */}
                   <div>
                     <button
                       onClick={() => toggleSection("quickFacts")}
@@ -662,7 +639,6 @@ export default function MeetingsPage() {
                 </div>
               )}
 
-              {/* Notes Section */}
               <div className="bg-white rounded-lg border p-4 mb-4 max-w-3xl">
                 <h3 className="font-medium text-gray-900 mb-3">Meeting Notes</h3>
                 <textarea
@@ -673,7 +649,6 @@ export default function MeetingsPage() {
                 />
               </div>
 
-              {/* Outcome Section */}
               <div className="bg-white rounded-lg border p-4 mb-4 max-w-3xl">
                 <h3 className="font-medium text-gray-900 mb-3">Meeting Outcome</h3>
                 <textarea
@@ -685,7 +660,6 @@ export default function MeetingsPage() {
               </div>
             </div>
 
-            {/* Action Bar */}
             <div className="bg-white border-t p-4 flex-shrink-0">
               <div className="flex items-center gap-3">
                 {selectedMeeting.status === "scheduled" && (

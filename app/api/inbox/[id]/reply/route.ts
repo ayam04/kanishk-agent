@@ -9,10 +9,6 @@ import {
 import { generateMeetingPrep } from "@/lib/ai/meeting-prep";
 import { syncLeadToNotion } from "@/lib/services/notion-client";
 
-/**
- * POST /api/inbox/[id]/reply
- * Send reply to a message, optionally with a calendar invite
- */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -35,7 +31,6 @@ export async function POST(
       );
     }
 
-    // Get original message with lead
     const [result] = await db
       .select({
         message: inboxMessages,
@@ -54,14 +49,12 @@ export async function POST(
 
     const { message, lead } = result;
 
-    // Get first active sending domain (for warmup/capacity tracking only)
     const [domain] = await db
       .select()
       .from(sendingDomains)
       .where(eq(sendingDomains.isActive, true))
       .limit(1);
 
-    // Always use SMTP env vars for sender identity
     const fromName = process.env.SMTP_FROM_NAME || process.env.SMTP_USER || "";
     const fromEmail = process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER || "";
 
@@ -72,11 +65,9 @@ export async function POST(
       );
     }
 
-    // Create reply subject (add Re: if not already there)
     const subject = customSubject ||
       (message.subject.startsWith("Re:") ? message.subject : `Re: ${message.subject}`);
 
-    // Prepare ICS attachment if meeting time is provided
     let icsAttachment: { filename: string; content: string; contentType: string } | undefined;
     let icsAlternative: { contentType: string; content: string } | undefined;
     let meetingId: string | undefined;
@@ -86,7 +77,6 @@ export async function POST(
       const duration = meetingDuration || 30;
       const title = meetingTitle || `Call with ${lead.firstName} ${lead.lastName}`;
 
-      // Create a meeting ID for the ICS UID
       meetingId = crypto.randomUUID();
 
       const inviteOptions = {
@@ -105,7 +95,6 @@ export async function POST(
       icsAlternative = createCalendarAlternative(inviteOptions);
     }
 
-    // Send reply via SMTP (with optional ICS attachment)
     const { messageId: sentMessageId, error } = await sendReply({
       from: `${fromName} <${fromEmail}>`,
       to: message.fromEmail,
@@ -124,7 +113,6 @@ export async function POST(
       );
     }
 
-    // Update domain counter if we have a domain record
     if (domain) {
       await db
         .update(sendingDomains)
@@ -132,7 +120,6 @@ export async function POST(
         .where(eq(sendingDomains.id, domain.id));
     }
 
-    // Save outbound message
     await db.insert(inboxMessages).values({
       leadId: lead.id,
       sequenceId: message.sequenceId,
@@ -147,13 +134,11 @@ export async function POST(
       isRead: true,
     });
 
-    // Mark original as handled (approved draft)
     await db
       .update(inboxMessages)
       .set({ aiDraftApproved: true })
       .where(eq(inboxMessages.id, id));
 
-    // If meeting was scheduled, create meeting record with prep
     let meetingCreated = false;
     if (meetingTime && meetingId) {
       const startTime = new Date(meetingTime);
@@ -161,7 +146,6 @@ export async function POST(
       const endTime = new Date(startTime.getTime() + duration * 60 * 1000);
       const title = meetingTitle || `Call with ${lead.firstName} ${lead.lastName}`;
 
-      // Generate meeting prep in the background
       let prepDocument = null;
       try {
         prepDocument = await generateMeetingPrep({
@@ -184,7 +168,6 @@ export async function POST(
         console.error("[Reply] Failed to generate meeting prep:", prepError);
       }
 
-      // Create meeting record
       await db.insert(meetings).values({
         id: meetingId,
         leadId: lead.id,
@@ -195,7 +178,6 @@ export async function POST(
         prepDocument,
       });
 
-      // Update lead status to meeting_booked
       await db
         .update(leads)
         .set({
@@ -210,7 +192,6 @@ export async function POST(
         `[Reply] Meeting scheduled for lead ${lead.id} at ${startTime.toISOString()}`
       );
     } else {
-      // Update lead status to replied
       await db
         .update(leads)
         .set({
@@ -220,7 +201,6 @@ export async function POST(
         .where(eq(leads.id, lead.id));
     }
 
-    // Sync to Notion if configured
     if (process.env.NOTION_API_KEY) {
       syncLeadToNotion(lead.id).catch((err) => {
         console.error("Notion sync error:", err);

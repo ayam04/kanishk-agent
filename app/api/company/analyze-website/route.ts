@@ -4,14 +4,8 @@ import { eq } from "drizzle-orm";
 import { generateText } from "ai";
 import { getModel } from "@/lib/ai/provider";
 
-export const maxDuration = 60; // 60 seconds for website analysis
+export const maxDuration = 60;
 
-/**
- * POST /api/company/analyze-website
- *
- * Scrape and analyze a company website to extract value propositions,
- * target markets, and other insights
- */
 export async function POST(request: NextRequest) {
   try {
     const { websiteUrl, companyId } = await request.json();
@@ -23,7 +17,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Normalize URL
     let url = websiteUrl.trim();
     if (!url.startsWith("http://") && !url.startsWith("https://")) {
       url = `https://${url}`;
@@ -31,10 +24,8 @@ export async function POST(request: NextRequest) {
 
     console.log(`[Website Analyzer] Analyzing: ${url}`);
 
-    // Fetch website content
     let websiteContent = "";
     try {
-      // Try to fetch the main page and key pages
       const pagesToFetch = [
         url,
         `${url}/about`,
@@ -56,13 +47,12 @@ export async function POST(request: NextRequest) {
           });
           if (!response.ok) return "";
           const html = await response.text();
-          // Basic HTML to text conversion
           return html
             .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
             .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, "")
             .replace(/<[^>]+>/g, " ")
             .replace(/\s+/g, " ")
-            .substring(0, 15000); // Limit per page
+            .substring(0, 15000);
         } catch {
           return "";
         }
@@ -85,7 +75,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Use AI to analyze the website content
     const analysisPrompt = `You are analyzing a company's website to extract key information for sales outreach.
 
 Website content:
@@ -129,10 +118,8 @@ Respond in JSON format:
       prompt: analysisPrompt,
     });
 
-    // Parse the AI response
     let analysis;
     try {
-      // Extract JSON from the response
       const jsonMatch = text.match(/\{[\s\S]*\}/);
       if (!jsonMatch) {
         throw new Error("No JSON found in response");
@@ -146,7 +133,6 @@ Respond in JSON format:
       );
     }
 
-    // If companyId provided, update the company context
     if (companyId) {
       const valueProps = (analysis.valuePropositions || []).map((vp: { title: string; description: string; targetAudience?: string }) => ({
         ...vp,

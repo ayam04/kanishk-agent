@@ -1,39 +1,22 @@
-/**
- * Smart Lead Scoring System
- *
- * Calculates lead quality scores (0-10) based on:
- * - Role fit (decision-making power)
- * - School fit (budget, tech readiness)
- * - Engagement (email interactions)
- * - Context (relevance signals)
- *
- * Scoring weights are configurable.
- */
-
-// Default scoring weights (can be stored in DB for customization)
 export const DEFAULT_SCORING_WEIGHTS = {
-  // Role fit
   rolePrincipal: 2.0,
   roleCurriculumHead: 1.5,
   roleITDirector: 1.0,
   roleDepartmentHead: 0.5,
 
-  // School fit
-  premiumFees: 1.5, // > $10k/year
-  midRangeFees: 1.0, // $5-10k/year
+  premiumFees: 1.5,
+  midRangeFees: 1.0,
   oneToOneDevices: 1.5,
   sharedDevices: 0.5,
   internationalSchool: 1.0,
   ibCurriculum: 1.0,
   igcseCurriculum: 0.5,
 
-  // Engagement
   positiveReply: 2.0,
   neutralReply: 1.0,
   multipleOpens: 0.5,
   linkClicked: 0.5,
 
-  // Context
   recentNews: 0.5,
   aiPolicyMentioned: 0.5,
 };
@@ -41,10 +24,8 @@ export const DEFAULT_SCORING_WEIGHTS = {
 export type ScoringWeights = typeof DEFAULT_SCORING_WEIGHTS;
 
 export interface LeadData {
-  // Role info
   jobTitle: string;
 
-  // School info
   schoolName: string;
   schoolCountry?: string | null;
   schoolRegion?: string | null;
@@ -53,24 +34,18 @@ export interface LeadData {
   studentCount?: number | null;
   deviceAccess?: string | null;
 
-  // Engagement
   replySentiment?: "positive" | "neutral" | "negative" | null;
   emailOpens?: number | null;
   linkClicks?: number | null;
 
-  // Context
   researchSummary?: string | null;
 }
 
-/**
- * Normalize a job title to identify role type
- */
 function normalizeRole(
   jobTitle: string
 ): "principal" | "curriculum" | "it" | "department" | "other" {
   const title = jobTitle.toLowerCase();
 
-  // Principal/Head level
   if (
     title.includes("principal") ||
     title.includes("head of school") ||
@@ -83,7 +58,6 @@ function normalizeRole(
     return "principal";
   }
 
-  // Curriculum/Academic leadership
   if (
     title.includes("curriculum") ||
     title.includes("academic") && (title.includes("head") || title.includes("director")) ||
@@ -95,7 +69,6 @@ function normalizeRole(
     return "curriculum";
   }
 
-  // IT/Technology
   if (
     title.includes("it ") ||
     title.includes("technology") ||
@@ -107,7 +80,6 @@ function normalizeRole(
     return "it";
   }
 
-  // Department heads
   if (
     title.includes("head of") ||
     title.includes("department head") ||
@@ -119,9 +91,6 @@ function normalizeRole(
   return "other";
 }
 
-/**
- * Check if school appears to be international
- */
 function isInternationalSchool(schoolName: string, country?: string | null): boolean {
   const name = schoolName.toLowerCase();
   return (
@@ -133,16 +102,12 @@ function isInternationalSchool(schoolName: string, country?: string | null): boo
   );
 }
 
-/**
- * Calculate lead score based on available data
- */
 export function calculateLeadScore(
   lead: LeadData,
   weights: ScoringWeights = DEFAULT_SCORING_WEIGHTS
 ): number {
   let score = 0;
 
-  // --- Role Fit ---
   const roleType = normalizeRole(lead.jobTitle);
   switch (roleType) {
     case "principal":
@@ -159,9 +124,6 @@ export function calculateLeadScore(
       break;
   }
 
-  // --- School Fit ---
-
-  // Fee level
   if (lead.annualFeesUsd) {
     if (lead.annualFeesUsd > 10000) {
       score += weights.premiumFees;
@@ -170,7 +132,6 @@ export function calculateLeadScore(
     }
   }
 
-  // Device access
   if (lead.deviceAccess) {
     const device = lead.deviceAccess.toLowerCase();
     if (device.includes("1:1") || device.includes("one-to-one") || device.includes("byod")) {
@@ -180,12 +141,10 @@ export function calculateLeadScore(
     }
   }
 
-  // International school
   if (isInternationalSchool(lead.schoolName, lead.schoolCountry)) {
     score += weights.internationalSchool;
   }
 
-  // Curriculum
   if (lead.curriculum && Array.isArray(lead.curriculum)) {
     const curricula = lead.curriculum.map((c) => c.toLowerCase());
     if (curricula.some((c) => c.includes("ib") || c.includes("international baccalaureate"))) {
@@ -196,7 +155,6 @@ export function calculateLeadScore(
     }
   }
 
-  // --- Engagement ---
   if (lead.replySentiment === "positive") {
     score += weights.positiveReply;
   } else if (lead.replySentiment === "neutral") {
@@ -211,7 +169,6 @@ export function calculateLeadScore(
     score += weights.linkClicked;
   }
 
-  // --- Context ---
   if (lead.researchSummary) {
     const summary = lead.researchSummary.toLowerCase();
     if (
@@ -232,13 +189,9 @@ export function calculateLeadScore(
     }
   }
 
-  // Cap at 10
   return Math.min(10, Math.round(score * 10) / 10);
 }
 
-/**
- * Generate human-readable reasons for the score
- */
 export function generateScoreReasons(
   lead: LeadData,
   score: number,
@@ -246,7 +199,6 @@ export function generateScoreReasons(
 ): string[] {
   const reasons: string[] = [];
 
-  // Role reasons
   const roleType = normalizeRole(lead.jobTitle);
   switch (roleType) {
     case "principal":
@@ -263,7 +215,6 @@ export function generateScoreReasons(
       break;
   }
 
-  // School fit reasons
   if (lead.annualFeesUsd && lead.annualFeesUsd > 10000) {
     reasons.push("Premium school with strong budget for edtech");
   } else if (lead.annualFeesUsd && lead.annualFeesUsd >= 5000) {
@@ -291,7 +242,6 @@ export function generateScoreReasons(
     }
   }
 
-  // Engagement reasons
   if (lead.replySentiment === "positive") {
     reasons.push("Positive reply sentiment - actively interested");
   } else if (lead.replySentiment === "neutral") {
@@ -306,7 +256,6 @@ export function generateScoreReasons(
     reasons.push("Clicked links in emails - actively exploring");
   }
 
-  // Context reasons
   if (lead.researchSummary) {
     const summary = lead.researchSummary.toLowerCase();
     if (
@@ -321,7 +270,6 @@ export function generateScoreReasons(
     }
   }
 
-  // Add score summary
   if (score >= 8) {
     reasons.unshift("High-priority lead");
   } else if (score >= 6) {
@@ -330,12 +278,9 @@ export function generateScoreReasons(
     reasons.unshift("Moderate-fit lead");
   }
 
-  return reasons.slice(0, 5); // Return top 5 reasons
+  return reasons.slice(0, 5);
 }
 
-/**
- * Get a score label for display
- */
 export function getScoreLabel(score: number): {
   label: string;
   color: "red" | "yellow" | "green";

@@ -1,46 +1,20 @@
-/**
- * ICS Calendar Invite Generator
- *
- * Generates .ics (iCalendar) files for meeting invitations.
- * When attached to an email sent via SMTP, the recipient's email
- * client shows an Accept/Decline dialog and adds the event to their calendar.
- *
- * No OAuth or external API needed — just SMTP.
- */
-
 export interface MeetingInviteOptions {
-  /** Unique meeting ID (used as UID in ICS) */
   meetingId: string;
-  /** Meeting title/summary */
   title: string;
-  /** Meeting start time */
   startTime: Date;
-  /** Meeting duration in minutes */
   durationMinutes: number;
-  /** Optional description/agenda */
   description?: string;
-  /** Optional meeting URL (Google Meet, Zoom, etc.) */
   meetingUrl?: string;
-  /** Organizer name */
   organizerName: string;
-  /** Organizer email */
   organizerEmail: string;
-  /** Attendee name */
   attendeeName: string;
-  /** Attendee email */
   attendeeEmail: string;
 }
 
-/**
- * Format a Date to ICS datetime format (YYYYMMDDTHHmmssZ)
- */
 function formatICSDate(date: Date): string {
   return date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 }
 
-/**
- * Escape special characters in ICS text fields
- */
 function escapeICSText(text: string): string {
   return text
     .replace(/\\/g, "\\\\")
@@ -49,9 +23,6 @@ function escapeICSText(text: string): string {
     .replace(/\n/g, "\\n");
 }
 
-/**
- * Generate a valid ICS (iCalendar) content string for a meeting invitation
- */
 export function generateICSContent(options: MeetingInviteOptions): string {
   const {
     meetingId,
@@ -102,9 +73,6 @@ export function generateICSContent(options: MeetingInviteOptions): string {
   return lines.join("\r\n");
 }
 
-/**
- * Create a Nodemailer-compatible attachment object for an ICS calendar invite
- */
 export function createMeetingInviteAttachment(options: MeetingInviteOptions): {
   filename: string;
   content: string;
@@ -119,10 +87,6 @@ export function createMeetingInviteAttachment(options: MeetingInviteOptions): {
   };
 }
 
-/**
- * Create the ICS content as an inline calendar alternative
- * (for email clients that support inline calendar rendering)
- */
 export function createCalendarAlternative(options: MeetingInviteOptions): {
   contentType: string;
   content: string;

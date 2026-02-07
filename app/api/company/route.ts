@@ -2,11 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, companyContext } from "@/lib/db";
 import { eq } from "drizzle-orm";
 
-/**
- * GET /api/company
- *
- * Get the active company context
- */
 export async function GET() {
   try {
     const companies = await db
@@ -29,11 +24,6 @@ export async function GET() {
   }
 }
 
-/**
- * POST /api/company
- *
- * Create or update company context
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -60,13 +50,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Deactivate any existing company contexts
     await db
       .update(companyContext)
       .set({ isActive: false })
       .where(eq(companyContext.isActive, true));
 
-    // Create new company context
     const [newCompany] = await db
       .insert(companyContext)
       .values({
@@ -101,11 +89,6 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/**
- * PUT /api/company
- *
- * Update existing company context
- */
 export async function PUT(request: NextRequest) {
   try {
     const body = await request.json();
@@ -118,7 +101,6 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    // Remove undefined values
     const cleanUpdates = Object.fromEntries(
       Object.entries(updates).filter(([_, v]) => v !== undefined)
     );

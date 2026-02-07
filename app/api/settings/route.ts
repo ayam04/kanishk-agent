@@ -2,11 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, appSettings } from "@/lib/db";
 import { eq, inArray } from "drizzle-orm";
 
-/**
- * GET /api/settings
- *
- * Get all app settings or specific keys
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -20,7 +15,6 @@ export async function GET(request: NextRequest) {
       settings = await db.select().from(appSettings);
     }
 
-    // Convert to key-value object
     const settingsMap: Record<string, string | null> = {};
     for (const s of settings) {
       settingsMap[s.key] = s.value;
@@ -36,11 +30,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * POST /api/settings
- *
- * Save app settings (upsert)
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -53,21 +42,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const results: string[] = [];
+    const entries = Object.entries(settings);
 
-    for (const [key, value] of Object.entries(settings)) {
-      await db.insert(appSettings)
-        .values({ key, value })
-        .onConflictDoUpdate({
-          target: appSettings.key,
-          set: { value, updatedAt: new Date() },
-        });
-      results.push(key);
-    }
+    await Promise.all(
+      entries.map(([key, value]) =>
+        db.insert(appSettings)
+          .values({ key, value: String(value) })
+          .onConflictDoUpdate({
+            target: appSettings.key,
+            set: { value: String(value), updatedAt: new Date() },
+          })
+      )
+    );
 
     return NextResponse.json({
       success: true,
-      saved: results,
+      saved: entries.map(([key]) => key),
     });
   } catch (error) {
     console.error("[Settings] Error saving:", error);

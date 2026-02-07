@@ -1,14 +1,3 @@
-/**
- * Notion CRM Integration
- *
- * Syncs leads to Notion with:
- * - Company Database (parent)
- * - CRM Database (contacts linked to companies)
- * - Tasks Database (tasks linked to contacts)
- *
- * Handles relational database updates properly.
- */
-
 import { Client } from "@notionhq/client";
 import { db, leads } from "@/lib/db";
 import { eq } from "drizzle-orm";
@@ -30,9 +19,6 @@ export interface NotionSyncResult {
   error?: string;
 }
 
-/**
- * Check if a company already exists in Notion
- */
 async function findCompany(schoolName: string): Promise<string | null> {
   if (!COMPANY_DB_ID) return null;
 
@@ -57,9 +43,6 @@ async function findCompany(schoolName: string): Promise<string | null> {
   }
 }
 
-/**
- * Create a company in Notion
- */
 async function createCompany(lead: {
   schoolName: string;
   schoolWebsite?: string | null;
@@ -120,9 +103,6 @@ async function createCompany(lead: {
   }
 }
 
-/**
- * Create a contact in the CRM database
- */
 async function createContact(
   lead: {
     firstName: string;
@@ -182,9 +162,6 @@ async function createContact(
   }
 }
 
-/**
- * Create a follow-up task
- */
 async function createTask(
   contactPageId: string,
   leadName: string
@@ -192,7 +169,6 @@ async function createTask(
   if (!TASKS_DB_ID) return null;
 
   try {
-    // Calculate due date (3 days from now)
     const dueDate = new Date();
     dueDate.setDate(dueDate.getDate() + 3);
 
@@ -235,16 +211,7 @@ async function createTask(
   }
 }
 
-/**
- * Sync a lead to Notion CRM
- *
- * Creates/updates:
- * 1. Company (if not exists)
- * 2. Contact (linked to company)
- * 3. Follow-up task (linked to contact)
- */
 export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult> {
-  // Check if Notion is configured
   if (!process.env.NOTION_API_KEY || !COMPANY_DB_ID || !CRM_DB_ID) {
     return {
       success: false,
@@ -253,7 +220,6 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
   }
 
   try {
-    // Get lead from database
     const [lead] = await db.select().from(leads).where(eq(leads.id, leadId));
 
     if (!lead) {
@@ -262,11 +228,9 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
 
     console.log(`[Notion] Syncing lead: ${lead.firstName} ${lead.lastName}`);
 
-    // Calculate lead score
     const leadScore = calculateLeadScore(lead);
     const scoreReasons = generateScoreReasons(lead, leadScore);
 
-    // Step 1: Find or create company
     let companyPageId = await findCompany(lead.schoolName);
 
     if (!companyPageId) {
@@ -285,7 +249,6 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
       return { success: false, error: "Failed to create/find company" };
     }
 
-    // Step 2: Create contact linked to company
     const contactPageId = await createContact(
       {
         firstName: lead.firstName,
@@ -306,7 +269,6 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
       };
     }
 
-    // Step 3: Create follow-up task
     let taskPageId: string | null = null;
     if (TASKS_DB_ID) {
       taskPageId = await createTask(
@@ -315,7 +277,6 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
       );
     }
 
-    // Update lead with Notion IDs
     await db
       .update(leads)
       .set({
@@ -346,9 +307,6 @@ export async function syncLeadToNotion(leadId: string): Promise<NotionSyncResult
   }
 }
 
-/**
- * Test Notion connection
- */
 export async function testNotionConnection(): Promise<{
   connected: boolean;
   databases: { company: boolean; crm: boolean; tasks: boolean };
@@ -364,17 +322,14 @@ export async function testNotionConnection(): Promise<{
   }
 
   try {
-    // Test API connection
     await notion.users.me({});
     result.connected = true;
 
-    // Test database access
     if (COMPANY_DB_ID) {
       try {
         await notion.databases.retrieve({ database_id: COMPANY_DB_ID });
         result.databases.company = true;
       } catch {
-        /* Company DB not accessible */
       }
     }
 
@@ -383,7 +338,6 @@ export async function testNotionConnection(): Promise<{
         await notion.databases.retrieve({ database_id: CRM_DB_ID });
         result.databases.crm = true;
       } catch {
-        /* CRM DB not accessible */
       }
     }
 
@@ -392,7 +346,6 @@ export async function testNotionConnection(): Promise<{
         await notion.databases.retrieve({ database_id: TASKS_DB_ID });
         result.databases.tasks = true;
       } catch {
-        /* Tasks DB not accessible */
       }
     }
 

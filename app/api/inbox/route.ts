@@ -3,18 +3,6 @@ import { db, inboxMessages, leads } from "@/lib/db";
 import { eq, desc, asc, and, like, SQL } from "drizzle-orm";
 import { markAsRead, getInboxStats } from "@/lib/services/reply-processor";
 
-/**
- * GET /api/inbox
- *
- * Get inbox messages with optional filters
- *
- * Query params:
- * - filter: "all" | "unread" | "starred"
- * - leadId: filter by specific lead
- * - thread: leadId to get full conversation thread (inbound + outbound)
- * - threadSubject: scope thread to a specific email subject/conversation
- * - limit: max messages to return (default 50)
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -24,14 +12,11 @@ export async function GET(request: NextRequest) {
     const threadSubject = searchParams.get("threadSubject");
     const limit = parseInt(searchParams.get("limit") || "50", 10);
 
-    // Thread mode: return all messages (inbound + outbound) for a lead, scoped by subject
     if (threadLeadId) {
       const threadConditions: SQL[] = [eq(inboxMessages.leadId, threadLeadId)];
 
-      // Scope to the specific email thread by normalized subject
       if (threadSubject) {
         const baseSubject = threadSubject.replace(/^(Re:\s*|Fwd:\s*|FW:\s*|RE:\s*)+/i, "").trim();
-        // Match messages whose subject contains the base subject (handles Re: prefixes)
         threadConditions.push(like(inboxMessages.subject, `%${baseSubject}%`));
       }
 
@@ -60,7 +45,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Inbox mode: only inbound messages
     const conditions: SQL[] = [eq(inboxMessages.direction, "inbound")];
 
     if (filter === "unread") {
@@ -71,7 +55,6 @@ export async function GET(request: NextRequest) {
       conditions.push(eq(inboxMessages.leadId, leadId));
     }
 
-    // Execute query and stats in parallel
     const [messages, stats] = await Promise.all([
       db
         .select({
@@ -109,11 +92,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * PATCH /api/inbox
- *
- * Update message (mark read, assign, etc.)
- */
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();

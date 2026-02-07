@@ -15,7 +15,6 @@ export default function EmailHistoryPage() {
   } | null>(null);
   const [historyCount, setHistoryCount] = useState<number>(0);
 
-  // Fetch current count
   useEffect(() => {
     fetch("/api/email-history/import")
       .then((res) => res.json())
@@ -74,7 +73,6 @@ export default function EmailHistoryPage() {
         </p>
       </div>
 
-      {/* Current Stats */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center gap-3">
           <div className="p-3 bg-blue-50 rounded-lg">
@@ -90,7 +88,6 @@ export default function EmailHistoryPage() {
         </p>
       </div>
 
-      {/* Upload Section */}
       <div className="bg-white rounded-xl border p-6 shadow-sm">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">
           Import Past Email History
@@ -101,7 +98,6 @@ export default function EmailHistoryPage() {
           name, job_title, and school_name.
         </p>
 
-        {/* File Input */}
         <div className="border-2 border-dashed rounded-lg p-8 text-center mb-4">
           <input
             type="file"
@@ -124,7 +120,6 @@ export default function EmailHistoryPage() {
           </label>
         </div>
 
-        {/* Upload Button */}
         {file && (
           <Button
             onClick={handleUpload}
@@ -145,7 +140,6 @@ export default function EmailHistoryPage() {
           </Button>
         )}
 
-        {/* Result */}
         {result && (
           <div
             className={`mt-4 p-4 rounded-lg flex items-start gap-3 ${
@@ -178,7 +172,6 @@ export default function EmailHistoryPage() {
           </div>
         )}
 
-        {/* Example Format */}
         <div className="mt-6 p-4 bg-gray-50 rounded-lg">
           <p className="text-sm font-medium text-gray-700 mb-2">Example CSV format:</p>
           <pre className="text-xs text-gray-600 overflow-x-auto">

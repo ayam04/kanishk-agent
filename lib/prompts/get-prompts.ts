@@ -1,10 +1,3 @@
-/**
- * Utility to get prompts with company context
- *
- * Generates dynamic prompts based on company context from database
- * Falls back to default prompts if no company context exists
- */
-
 import { readFile } from "fs/promises";
 import { join } from "path";
 import { existsSync } from "fs";
@@ -25,17 +18,12 @@ const PROMPTS_FILE = join(process.cwd(), "data", "custom-prompts.json");
 
 let cachedPrompts: CustomPrompts | null = null;
 let cacheTime = 0;
-const CACHE_TTL = 60000; // 1 minute cache
+const CACHE_TTL = 60000;
 
-// Cache for company context
 let cachedCompany: CompanyContext | null = null;
 let companyCacheTime = 0;
 
-/**
- * Load custom prompts from file
- */
 async function loadCustomPrompts(): Promise<CustomPrompts> {
-  // Return cached if fresh
   if (cachedPrompts && Date.now() - cacheTime < CACHE_TTL) {
     return cachedPrompts;
   }
@@ -57,17 +45,12 @@ async function loadCustomPrompts(): Promise<CustomPrompts> {
   }
 }
 
-/**
- * Get active company context from database
- */
 async function getCompanyContext(): Promise<CompanyContext | null> {
-  // Return cached if fresh
   if (cachedCompany && Date.now() - companyCacheTime < CACHE_TTL) {
     return cachedCompany;
   }
 
   try {
-    // Dynamic import to avoid circular dependencies
     const { db, companyContext } = await import("@/lib/db");
     const { eq } = await import("drizzle-orm");
 
@@ -86,9 +69,6 @@ async function getCompanyContext(): Promise<CompanyContext | null> {
   }
 }
 
-/**
- * Generate dynamic product overview from company context
- */
 function generateProductOverview(company: CompanyContext): string {
   const valueProps = company.valuePropositions || [];
   const painPoints = company.painPoints || [];
@@ -135,14 +115,10 @@ function generateProductOverview(company: CompanyContext): string {
   return overview;
 }
 
-/**
- * Generate dynamic value propositions/angles from company context
- */
 function generateValuePropositions(company: CompanyContext): string {
   const valueProps = company.valuePropositions || [];
 
   if (valueProps.length === 0) {
-    // Return generic best practices if no value props defined
     return `# Value Proposition Angles
 
 ## Generic Best Practice Angles
@@ -175,7 +151,6 @@ When selecting angles, prioritize based on:
 
   let angles = `# Value Proposition Angles for ${company.companyName}\n\n`;
 
-  // Group by target audience if available
   const highPriority = valueProps.slice(0, Math.ceil(valueProps.length / 2));
   const mediumPriority = valueProps.slice(Math.ceil(valueProps.length / 2));
 
@@ -213,9 +188,6 @@ When selecting angles for a prospect:
   return angles;
 }
 
-/**
- * Generate dynamic skill prompt based on company context
- */
 function generateSkillPrompt(company: CompanyContext): string {
   const tone = company.emailTone || "professional";
   const senderName = company.senderName;
@@ -289,9 +261,6 @@ ${senderTitle ? `- Title: ${senderTitle}` : ""}`;
   return skill;
 }
 
-/**
- * Get the skill prompt (how to write emails)
- */
 export async function getSkillPrompt(): Promise<string> {
   const custom = await loadCustomPrompts();
   if (custom.skill) return custom.skill;
@@ -304,9 +273,6 @@ export async function getSkillPrompt(): Promise<string> {
   return SKILL_PROMPT;
 }
 
-/**
- * Get the product overview
- */
 export async function getProductOverview(): Promise<string> {
   const custom = await loadCustomPrompts();
   if (custom.overview) return custom.overview;
@@ -319,9 +285,6 @@ export async function getProductOverview(): Promise<string> {
   return PEACH_OVERVIEW;
 }
 
-/**
- * Get the value propositions/angles
- */
 export async function getValuePropositions(): Promise<string> {
   const custom = await loadCustomPrompts();
   if (custom.angles) return custom.angles;
@@ -334,9 +297,6 @@ export async function getValuePropositions(): Promise<string> {
   return VALUE_PROPOSITIONS;
 }
 
-/**
- * Get all prompts at once
- */
 export async function getAllPrompts(): Promise<{
   skill: string;
   overview: string;
@@ -354,16 +314,10 @@ export async function getAllPrompts(): Promise<{
   };
 }
 
-/**
- * Get company context directly (for UI display)
- */
 export async function getActiveCompanyContext(): Promise<CompanyContext | null> {
   return getCompanyContext();
 }
 
-/**
- * Clear the cache (useful after saving)
- */
 export function clearPromptsCache(): void {
   cachedPrompts = null;
   cacheTime = 0;

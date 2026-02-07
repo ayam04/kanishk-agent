@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -65,16 +65,14 @@ interface Lead {
 export default function LeadsPage() {
   const { toast } = useToast();
 
-  // Data state
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [totalLeads, setTotalLeads] = useState(0);
 
-  // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  // Search state
   const [searchQuery, setSearchQuery] = useState("");
   const [isSearching, setIsSearching] = useState(false);
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
@@ -85,12 +83,10 @@ export default function LeadsPage() {
   const [duplicatesRemoved, setDuplicatesRemoved] = useState<number>(0);
   const [searchElapsed, setSearchElapsed] = useState<number>(0);
 
-  // Import modal state
   const [showImportModal, setShowImportModal] = useState(false);
   const [showAddLeadModal, setShowAddLeadModal] = useState(false);
   const [showImportDropdown, setShowImportDropdown] = useState(false);
 
-  // Manual add state
   const [manualLead, setManualLead] = useState({
     firstName: "",
     lastName: "",
@@ -102,40 +98,38 @@ export default function LeadsPage() {
   });
   const [isAddingLead, setIsAddingLead] = useState(false);
 
-  // CRM Import state
   const [isImportingCRM, setIsImportingCRM] = useState(false);
   const [crmImportStatus, setCrmImportStatus] = useState<string | null>(null);
 
-  // Selection state
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Filter state
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
 
-  // Fetch leads on mount
   const fetchLeads = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const url = statusFilter
-        ? `/api/leads?status=${statusFilter}`
-        : "/api/leads";
-      const response = await fetch(url);
+      const params = new URLSearchParams();
+      if (statusFilter) params.set("status", statusFilter);
+      params.set("limit", String(pageSize));
+      params.set("offset", String((currentPage - 1) * pageSize));
+
+      const response = await fetch(`/api/leads?${params.toString()}`);
       if (!response.ok) throw new Error("Failed to fetch leads");
       const data = await response.json();
       setLeads(data.leads || []);
+      setTotalLeads(data.total ?? data.leads?.length ?? 0);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load leads");
     } finally {
       setLoading(false);
     }
-  }, [statusFilter]);
+  }, [statusFilter, currentPage, pageSize]);
 
   useEffect(() => {
     fetchLeads();
   }, [fetchLeads]);
 
-  // AI Search with progress timer
   const handleSearch = async () => {
     if (!searchQuery.trim() || searchQuery.length < 10) {
       setSearchError("Please enter a more detailed search query (at least 10 characters)");
@@ -147,7 +141,6 @@ export default function LeadsPage() {
     setSearchElapsed(0);
     setDuplicatesRemoved(0);
 
-    // Start elapsed time counter
     const startTime = Date.now();
     const intervalId = setInterval(() => {
       setSearchElapsed(Math.floor((Date.now() - startTime) / 1000));
@@ -179,7 +172,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Import from search results
   const handleImportFromSearch = async (selectedLeads: SearchResult[]) => {
     const response = await fetch("/api/leads/import", {
       method: "POST",
@@ -207,11 +199,9 @@ export default function LeadsPage() {
       throw new Error(data.error || "Import failed");
     }
 
-    // Refresh leads list
     await fetchLeads();
   };
 
-  // Import from CRM (Notion)
   const handleImportFromCRM = async () => {
     setIsImportingCRM(true);
     setCrmImportStatus("Connecting to Notion CRM...");
@@ -231,7 +221,6 @@ export default function LeadsPage() {
       setCrmImportStatus(`Successfully imported ${data.imported} leads from Notion CRM`);
       await fetchLeads();
 
-      // Clear status after a few seconds
       setTimeout(() => setCrmImportStatus(null), 5000);
     } catch (err) {
       setCrmImportStatus(`Error: ${err instanceof Error ? err.message : "CRM import failed"}`);
@@ -241,7 +230,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Manually add lead
   const handleAddLead = async () => {
     if (!manualLead.firstName || !manualLead.email) {
       return;
@@ -286,7 +274,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Selection handlers
   const toggleSelection = (id: string) => {
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -299,17 +286,8 @@ export default function LeadsPage() {
     });
   };
 
-  // Pagination
-  const totalPages = Math.max(1, Math.ceil(leads.length / pageSize));
-  const paginatedLeads = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return leads.slice(start, start + pageSize);
-  }, [leads, currentPage, pageSize]);
-
-  // Reset to page 1 when leads change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [leads.length, statusFilter]);
+  const totalPages = Math.max(1, Math.ceil(totalLeads / pageSize));
+  const paginatedLeads = leads;
 
   const toggleSelectAll = () => {
     const pageIds = paginatedLeads.map((l) => l.id);
@@ -329,11 +307,9 @@ export default function LeadsPage() {
     }
   };
 
-  // Generation state
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationProgress, setGenerationProgress] = useState<string | null>(null);
 
-  // Bulk actions
   const handleApproveSelected = async () => {
     if (selectedIds.size === 0) return;
 
@@ -361,7 +337,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Generate emails for selected leads
   const handleGenerateEmails = async () => {
     if (selectedIds.size === 0) return;
 
@@ -387,7 +362,6 @@ export default function LeadsPage() {
       await fetchLeads();
       setSelectedIds(new Set());
 
-      // Clear progress after a few seconds
       setTimeout(() => setGenerationProgress(null), 5000);
     } catch (err) {
       toast({
@@ -401,10 +375,8 @@ export default function LeadsPage() {
     }
   };
 
-  // Delete state
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Bulk delete leads
   const handleDeleteSelected = async () => {
     if (selectedIds.size === 0) return;
 
@@ -433,7 +405,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Delete a single lead
   const handleDeleteLead = async (id: string) => {
     try {
       const response = await fetch("/api/leads", {
@@ -454,7 +425,6 @@ export default function LeadsPage() {
     }
   };
 
-  // Status colors
   const statusColors: Record<string, string> = {
     new: "bg-gray-100 text-gray-700",
     approved: "bg-blue-50 text-blue-700",
@@ -469,7 +439,6 @@ export default function LeadsPage() {
 
   return (
     <div className="p-8">
-      {/* Header */}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Leads</h1>
@@ -478,7 +447,6 @@ export default function LeadsPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          {/* Import Dropdown */}
           <div className="relative">
             <Button
               variant="outline"
@@ -548,7 +516,6 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      {/* CRM Import Status */}
       {crmImportStatus && (
         <div className={`border rounded-lg p-4 mb-4 flex items-center gap-3 ${
           crmImportStatus.startsWith("Error")
@@ -576,7 +543,6 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* AI Lead Search */}
       <div className="bg-white rounded-xl border p-6 shadow-sm mb-6">
         <div className="flex items-center gap-2 mb-4">
           <Sparkles className="h-5 w-5 text-peach-500" />
@@ -605,7 +571,6 @@ export default function LeadsPage() {
               }}
             />
           </div>
-          {/* Lead count selector */}
           <select
             value={leadLimit}
             onChange={(e) => setLeadLimit(Number(e.target.value))}
@@ -654,7 +619,6 @@ export default function LeadsPage() {
         )}
       </div>
 
-      {/* Filters & Actions */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm">
@@ -733,7 +697,6 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      {/* Generation Progress */}
       {generationProgress && (
         <div className={`border rounded-lg p-4 mb-4 flex items-center gap-3 ${
           generationProgress.startsWith("Error")
@@ -753,7 +716,6 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* Error State */}
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4 flex items-center gap-3">
           <AlertCircle className="h-5 w-5 text-red-500" />
@@ -769,7 +731,6 @@ export default function LeadsPage() {
         </div>
       )}
 
-      {/* Leads Table */}
       <div className="bg-white rounded-xl border shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-12 text-center">
@@ -1035,15 +996,14 @@ export default function LeadsPage() {
             </tbody>
           </table>
 
-          {/* Pagination Controls */}
           <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
             <div className="flex items-center gap-2 text-sm text-gray-500">
               <span>Rows per page:</span>
               <select
                 value={pageSize}
                 onChange={(e) => {
-                  setPageSize(Number(e.target.value));
                   setCurrentPage(1);
+                  setPageSize(Number(e.target.value));
                 }}
                 className="border rounded px-2 py-1 text-sm bg-white"
               >
@@ -1052,7 +1012,7 @@ export default function LeadsPage() {
                 <option value={100}>100</option>
               </select>
               <span className="ml-2">
-                {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, leads.length)} of {leads.length}
+                {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, totalLeads)} of {totalLeads}
               </span>
             </div>
             <div className="flex items-center gap-1">
@@ -1085,7 +1045,6 @@ export default function LeadsPage() {
         )}
       </div>
 
-      {/* Import Modal (CSV) */}
       <ImportModal
         open={showImportModal}
         onClose={() => setShowImportModal(false)}
@@ -1094,7 +1053,6 @@ export default function LeadsPage() {
         }}
       />
 
-      {/* Search Results Modal */}
       <SearchResults
         results={searchResults}
         query={searchQuery}
@@ -1104,7 +1062,6 @@ export default function LeadsPage() {
         onImport={handleImportFromSearch}
       />
 
-      {/* Add Lead Manually Modal */}
       <Dialog open={showAddLeadModal} onOpenChange={setShowAddLeadModal}>
         <DialogContent className="max-w-lg">
           <DialogHeader>

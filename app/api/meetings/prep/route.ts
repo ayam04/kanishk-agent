@@ -3,10 +3,6 @@ import { db, leads, meetings } from "@/lib/db";
 import { eq } from "drizzle-orm";
 import { generateMeetingPrep, MeetingPrep } from "@/lib/ai/meeting-prep";
 
-/**
- * GET /api/meetings/prep?leadId=xxx
- * Get or generate meeting prep for a lead
- */
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -19,7 +15,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Check for existing meeting with prep
     const [meeting] = await db
       .select()
       .from(meetings)
@@ -35,14 +30,12 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // No existing prep, check if lead exists
     const [lead] = await db.select().from(leads).where(eq(leads.id, leadId));
 
     if (!lead) {
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
 
-    // Generate new prep
     const prep = await generateMeetingPrep({
       firstName: lead.firstName,
       lastName: lead.lastName,
@@ -74,10 +67,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/**
- * POST /api/meetings/prep
- * Generate and save meeting prep for a scheduled meeting
- */
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
@@ -94,7 +83,6 @@ export async function POST(request: NextRequest) {
     let lead;
 
     if (meetingId) {
-      // Get meeting and its lead
       [meeting] = await db
         .select()
         .from(meetings)
@@ -107,7 +95,6 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Return existing if not regenerating
       if (meeting.prepDocument && !regenerate) {
         return NextResponse.json({
           prep: meeting.prepDocument as MeetingPrep,
@@ -121,10 +108,8 @@ export async function POST(request: NextRequest) {
         .from(leads)
         .where(eq(leads.id, meeting.leadId));
     } else {
-      // Get lead directly
       [lead] = await db.select().from(leads).where(eq(leads.id, leadId));
 
-      // Check for existing meeting
       [meeting] = await db
         .select()
         .from(meetings)
@@ -136,7 +121,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Lead not found" }, { status: 404 });
     }
 
-    // Generate prep
     const prep = await generateMeetingPrep({
       firstName: lead.firstName,
       lastName: lead.lastName,
@@ -154,7 +138,6 @@ export async function POST(request: NextRequest) {
       scoreReasons: lead.scoreReasons as string[],
     });
 
-    // Save to meeting if exists
     if (meeting) {
       await db
         .update(meetings)

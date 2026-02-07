@@ -1,10 +1,3 @@
-/**
- * AI Draft Reply Generator
- *
- * Generates suggested reply drafts for incoming messages
- * with context from the conversation history.
- */
-
 import { generateText } from "ai";
 import { getModel } from "@/lib/ai/provider";
 import type { Lead } from "@/lib/db/schema";
@@ -21,9 +14,7 @@ interface DraftReplyContext {
   lead: Lead;
   incomingMessage: string;
   previousMessages: Message[];
-  /** When true, the AI should suggest specific meeting times */
   meetingReady?: boolean;
-  /** Pre-computed suggested meeting time label, e.g. "Monday, Feb 10 at 2:00 PM" */
   suggestedTime?: string;
 }
 
@@ -78,7 +69,6 @@ ${overview}
 export async function generateDraftReply(context: DraftReplyContext): Promise<string> {
   const { lead, incomingMessage, previousMessages } = context;
 
-  // Build conversation history for context
   const conversationHistory = previousMessages
     .sort((a, b) => (a.date?.getTime() || 0) - (b.date?.getTime() || 0))
     .map((m) => {
@@ -118,14 +108,6 @@ Write a thoughtful reply that addresses their message and moves the conversation
   return text;
 }
 
-/**
- * Detect if the prospect is ready to book a meeting
- *
- * Returns:
- * - "ready": They explicitly want to meet
- * - "maybe": They seem interested, could suggest
- * - "not_ready": Not showing booking signals
- */
 export async function detectMeetingReadiness(context: {
   incomingMessage: string;
   previousMessages: Message[];
@@ -137,7 +119,6 @@ export async function detectMeetingReadiness(context: {
 }> {
   const { incomingMessage, previousMessages, ourLastMessage } = context;
 
-  // Simple keyword detection for quick check
   const readyKeywords = [
     "schedule", "call", "demo", "meeting", "available", "calendar",
     "chat", "talk", "discuss", "speak", "time", "slot", "book",
@@ -153,7 +134,6 @@ export async function detectMeetingReadiness(context: {
 
   const messageLower = incomingMessage.toLowerCase();
 
-  // Quick keyword checks
   const hasReadyKeyword = readyKeywords.some(k => messageLower.includes(k));
   const hasNotReadyKeyword = notReadyKeywords.some(k => messageLower.includes(k));
 
@@ -165,7 +145,6 @@ export async function detectMeetingReadiness(context: {
     };
   }
 
-  // Check if we asked for a call and they said yes
   const ourLastLower = ourLastMessage?.toLowerCase() || "";
   const weAskedForCall = ourLastLower.includes("call") ||
     ourLastLower.includes("meet") ||
@@ -194,7 +173,6 @@ export async function detectMeetingReadiness(context: {
     };
   }
 
-  // If message is positive but no explicit meeting signals
   const positiveKeywords = ["interesting", "sounds", "tell me more", "curious", "like to know"];
   const hasPositiveKeyword = positiveKeywords.some(k => messageLower.includes(k));
 
